@@ -16,6 +16,7 @@ import kz.signtech.notification.crm.ManagerDirectory;
 import kz.signtech.notification.delivery.Notifier;
 import kz.signtech.notification.history.NotificationRecord;
 import kz.signtech.notification.history.NotificationRepository;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.kafka.annotation.KafkaListener;
@@ -44,13 +45,15 @@ class EventListener {
     private final Notifier notifier;
     private final ManagerDirectory managers;
     private final NotificationRepository history;
+    private final MeterRegistry metrics;
 
     EventListener(ProcessedEvents processed, Notifier notifier, ManagerDirectory managers,
-            NotificationRepository history) {
+            NotificationRepository history, MeterRegistry metrics) {
         this.processed = processed;
         this.notifier = notifier;
         this.managers = managers;
         this.history = history;
+        this.metrics = metrics;
     }
 
     @KafkaListener(topics = {Topics.ORDERS, Topics.LEADS})
@@ -62,6 +65,7 @@ class EventListener {
         }
         if (!processed.markProcessed(event.eventId())) {
             log.debug("Событие {} уже обработано — пропускаем", event.eventId());
+            metrics.counter("notifications.duplicates").increment();
             return;
         }
         Optional<String> text = render(event);
@@ -69,6 +73,7 @@ class EventListener {
             notifier.send(text.get());
             history.save(new NotificationRecord(event.eventId(), event.type(), notifier.channel(), text.get(),
                     Instant.now()));
+            metrics.counter("notifications.sent", "type", event.type(), "channel", notifier.channel()).increment();
         }
     }
 

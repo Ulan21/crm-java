@@ -29,8 +29,9 @@ public final class OrderEvents {
         }
     }
 
-    public record OrderStatusChanged(Long orderId, String number, String from, String to, Long actorId)
-            implements DomainEvent {
+    /** total добавлен позже — поле только добавили, старые потребители его просто игнорируют. */
+    public record OrderStatusChanged(Long orderId, String number, String from, String to, Long actorId,
+            BigDecimal total, String branchName) implements DomainEvent {
 
         @Override
         public String aggregateType() {

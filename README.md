@@ -58,6 +58,7 @@ Kafka между ними, API Gateway, кэш и блокировки в Redis.
 | Устойчивость | `@Retryable` из Spring 7 (повторы с растущей паузой), таймауты HTTP-клиента |
 | Маппинг | MapStruct |
 | Документация API | springdoc-openapi (Swagger UI) |
+| Мониторинг | Micrometer → Prometheus → Grafana: два дашборда из репозитория (provisioning), бизнес-метрики по доменным событиям |
 | Тесты | JUnit 6, AssertJ, Mockito, MockMvc, Testcontainers (PostgreSQL, Redis, Kafka), WireMock, Awaitility, ArchUnit, JaCoCo |
 | Эксплуатация | Docker (многоступенчатая сборка, слои), docker compose, GitHub Actions, Prometheus-метрики, структурные логи (ECS) в проде |
 
@@ -92,6 +93,25 @@ Kafka между ними, API Gateway, кэш и блокировки в Redis.
                                                   ▼
                                           *-dlt (dead letter)
 ```
+
+## Мониторинг
+
+Каждый сервис отдаёт метрики на отдельном внутреннем порту (`management.server.port`: 9081/9082/9080) —
+gateway его не проксирует, Prometheus опрашивает его напрямую. Grafana поднимается уже настроенной:
+источник данных и дашборды лежат в `monitoring/` и подключаются автоматически.
+
+| Дашборд | Что на нём |
+|---|---|
+| **CRM — продажи** | выручка и новые заказы за период, разбивка по источникам и филиалам, переходы по статусам, очередь заявок, входы (успешные / неудачные / заблокированные) |
+| **CRM — сервисы** | живы ли сервисы, запросы в секунду и p95 по сервисам, 5xx и 429 от gateway, самые медленные эндпоинты, outbox → Kafka, отставание потребителя, состояние circuit breaker, heap, пул соединений с БД |
+
+Бизнес-метрики (`crm.orders.new`, `crm.orders.revenue`, `crm.orders.status`, `crm.leads.new`, `crm.leads.queue`,
+`crm.outbox.pending`, `crm.auth.login`, `notifications.sent`) считаются по доменным событиям **после коммита** —
+откатившийся заказ в график не попадёт. В метках только значения с небольшим разнообразием (источник, филиал, статус).
+Грабли: суффикс `_created` в OpenMetrics зарезервирован, и `crm.orders.created` молча превращался в `crm_orders_total` —
+поэтому `crm.orders.new`.
+
+Живые данные для графиков: `node frontend/scripts/simulate.mjs 10` — десять минут имитации работы отдела продаж.
 
 ## Инженерные решения
 

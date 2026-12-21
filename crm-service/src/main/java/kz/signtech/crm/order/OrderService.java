@@ -175,7 +175,8 @@ public class OrderService implements TimelineTarget {
         String details = from.label() + " → " + req.status().label()
                 + (req.reason() == null || req.reason().isBlank() ? "" : ". Причина: " + req.reason().trim());
         history.record(EntityType.ORDER, id, user.id(), "status_changed", details);
-        events.publishEvent(new OrderStatusChanged(id, order.getNumber(), from.name(), req.status().name(), user.id()));
+        events.publishEvent(new OrderStatusChanged(id, order.getNumber(), from.name(), req.status().name(), user.id(),
+                order.getTotal(), order.getBranch() == null ? null : order.getBranch().getName()));
         return mapper.toDto(order);
     }
 

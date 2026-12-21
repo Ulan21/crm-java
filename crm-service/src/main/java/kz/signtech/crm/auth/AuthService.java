@@ -14,6 +14,7 @@ import kz.signtech.crm.manager.ManagerRepository;
 import kz.signtech.crm.manager.ManagerService;
 import kz.signtech.crm.security.TokenService;
 import kz.signtech.crm.security.TokenService.IssuedToken;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.springframework.context.event.EventListener;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -33,9 +34,11 @@ public class AuthService {
     private final RefreshTokenService refreshTokens;
     private final LoginThrottle throttle;
     private final Clock clock;
+    private final MeterRegistry metrics;
 
     public AuthService(ManagerRepository managers, ManagerService managerService, PasswordEncoder passwordEncoder,
-            TokenService accessTokens, RefreshTokenService refreshTokens, LoginThrottle throttle, Clock clock) {
+            TokenService accessTokens, RefreshTokenService refreshTokens, LoginThrottle throttle, Clock clock,
+            MeterRegistry metrics) {
         this.managers = managers;
         this.managerService = managerService;
         this.passwordEncoder = passwordEncoder;
@@ -43,6 +46,7 @@ public class AuthService {
         this.refreshTokens = refreshTokens;
         this.throttle = throttle;
         this.clock = clock;
+        this.metrics = metrics;
         this.dummyHash = passwordEncoder.encode("dummy-password-for-timing");
     }
 
@@ -50,15 +54,18 @@ public class AuthService {
     public TokenResponse login(String login, String password) {
         Duration wait = throttle.retryAfter(login);
         if (!wait.isZero()) {
+            loginResult("throttled");
             throw new TooManyAttemptsException(wait);
         }
         Manager m = managers.findByLoginIgnoreCase(login.trim()).orElse(null);
         boolean ok = passwordEncoder.matches(password, m == null ? dummyHash : m.getPasswordHash());
         if (m == null || !ok || !m.isActive()) {
             throttle.failed(login);
+            loginResult("failure");
             throw new BadCredentialsException("Неверный логин или пароль");
         }
         throttle.succeeded(login);
+        loginResult("success");
         m.touch(Instant.now(clock));
         return tokens(m, refreshTokens.issue(m));
     }
@@ -94,6 +101,11 @@ public class AuthService {
     @EventListener
     void onCredentialsRevoked(CredentialsRevoked e) {
         refreshTokens.revokeAll(e.managerId());
+    }
+
+    /** Всплеск failure на дашборде = кто-то подбирает пароли. */
+    private void loginResult(String result) {
+        metrics.counter("crm.auth.login", "result", result).increment();
     }
 
     private TokenResponse tokens(Manager m, Issued refresh) {

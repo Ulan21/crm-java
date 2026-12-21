@@ -33,6 +33,17 @@ server:
   shutdown: graceful
 
 management:
+  # Метрики и health — на отдельном порту: gateway его не проксирует, наружу он не открыт,
+  # а Prometheus ходит на него напрямую внутри сети
+  server:
+    port: ${MANAGEMENT_PORT:9082}
+  metrics:
+    distribution:
+      # гистограммы времени ответа — для p95/p99 в Grafana
+      percentiles-histogram:
+        http.server.requests: true
+    tags:
+      application: ${spring.application.name}
   endpoints:
     web:
       exposure:

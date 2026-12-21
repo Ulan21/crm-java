@@ -261,8 +261,8 @@ class NotificationIT {
 
         mvc.perform(MockMvcRequestBuilders.get("/api/notifications").header("Authorization", "Bearer " + jwt("SECTION_MANAGERS")))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.total").value(1))
-                .andExpect(jsonPath("$.items[0].eventType").value("OrderStatusChanged"));
+                .andExpect(jsonPath("$.items[?(@.text == 'Заказ " + number + " отменён')].eventType")
+                        .value(org.hamcrest.Matchers.contains("OrderStatusChanged")));
     }
 
     // ---------- helpers ----------
@@ -287,7 +287,10 @@ class NotificationIT {
             consumer.subscribe(List.of(topic + Topics.DLT_SUFFIX));
             await().atMost(Duration.ofSeconds(20)).until(() -> {
                 consumer.poll(Duration.ofMillis(300)).forEach(r -> {
-                    if (r.value().contains(marker)) {
+                    // в DLT могут писать и другие экземпляры сервиса (другие группы) — считаем только свои
+                    var group = r.headers().lastHeader("kafka_dlt-original-consumer-group");
+                    if (r.value().contains(marker) && group != null
+                            && "notification-it".equals(new String(group.value(), StandardCharsets.UTF_8))) {
                         found.add(r);
                     }
                 });

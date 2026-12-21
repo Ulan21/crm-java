@@ -7,6 +7,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import kz.signtech.crm.events.Topics;
+import io.micrometer.core.instrument.MeterRegistry;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.slf4j.Logger;
@@ -35,12 +36,15 @@ class OutboxRelay {
     private final KafkaTemplate<String, String> kafka;
     private final OutboxProperties props;
     private final Clock clock;
+    private final MeterRegistry metrics;
 
-    OutboxRelay(OutboxRepository outbox, KafkaTemplate<String, String> kafka, OutboxProperties props, Clock clock) {
+    OutboxRelay(OutboxRepository outbox, KafkaTemplate<String, String> kafka, OutboxProperties props, Clock clock,
+            MeterRegistry metrics) {
         this.outbox = outbox;
         this.kafka = kafka;
         this.props = props;
         this.clock = clock;
+        this.metrics = metrics;
     }
 
     @Scheduled(fixedDelayString = "${crm.outbox.poll-interval:1s}")
@@ -57,11 +61,13 @@ class OutboxRelay {
                 // Ждём подтверждения брокера (acks=all): отметку ставим только за то, что Kafka точно приняла
                 kafka.send(record).get(props.sendTimeout().toMillis(), TimeUnit.MILLISECONDS);
                 e.markPublished(now());
+                metrics.counter("crm.outbox.published", "type", e.getEventType()).increment();
             } catch (Exception ex) {
                 if (ex instanceof InterruptedException) {
                     Thread.currentThread().interrupt();
                 }
                 e.markFailed(ex.toString());
+                metrics.counter("crm.outbox.failures").increment();
                 log.warn("Не удалось отправить событие {} в Kafka, повторим позже: {}", e.getEventId(), ex.toString());
                 break;
             }

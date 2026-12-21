@@ -1,5 +1,8 @@
 # Локальный запуск: docker compose up --build
+#   http://localhost:3000           — CRM (фронтенд)
 #   http://localhost:8080/api/docs  — Swagger через gateway (admin / admin12345)
+#   http://localhost:3001           — Grafana (admin / admin): дашборды «CRM — продажи» и «CRM — сервисы»
+#   http://localhost:9090           — Prometheus
 #   http://localhost:8090           — Kafka UI
 services:
   db:
@@ -115,6 +118,35 @@ services:
       REDIS_HOST: redis
     ports:
       - "8080:8080"
+
+  frontend:
+    build: ./frontend
+    depends_on:
+      - gateway
+    ports:
+      - "3000:80"
+
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "9090:9090"
+
+  grafana:
+    image: grafana/grafana:13.4.0
+    depends_on:
+      - prometheus
+    environment:
+      PROMETHEUS_URL: http://prometheus:9090
+      DASHBOARDS_PATH: /var/lib/grafana/dashboards
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/crm-business.json
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports:
+      - "3001:3000"
 
 volumes:
   pgdata:
