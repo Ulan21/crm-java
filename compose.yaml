@@ -1,4 +1,6 @@
-# Локальный запуск: docker compose up --build  →  http://localhost:8080/api/docs
+# Локальный запуск: docker compose up --build
+#   http://localhost:8080/api/docs  — Swagger через gateway (admin / admin12345)
+#   http://localhost:8090           — Kafka UI
 services:
   db:
     image: postgres:18-alpine
@@ -8,6 +10,7 @@ services:
       POSTGRES_PASSWORD: ${DB_PASSWORD:-crm}
     volumes:
       - pgdata:/var/lib/postgresql
+      - ./docker/postgres-init.sql:/docker-entrypoint-initdb.d/init.sql:ro
     ports:
       - "5432:5432"
     healthcheck:
@@ -46,37 +49,70 @@ services:
       interval: 10s
       retries: 10
 
-  # Веб-интерфейс Kafka: топики, сообщения, consumer lag — http://localhost:8081
   kafka-ui:
     image: provectuslabs/kafka-ui:latest
     depends_on:
       - kafka
     ports:
-      - "8081:8080"
+      - "8090:8080"
     environment:
       KAFKA_CLUSTERS_0_NAME: local
       KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:29092
 
-  app:
-    build: .
+  crm-service:
+    build:
+      context: .
+      args:
+        SERVICE: crm-service
     depends_on:
-      db:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-      kafka:
-        condition: service_healthy
+      db: {condition: service_healthy}
+      redis: {condition: service_healthy}
+      kafka: {condition: service_healthy}
     environment:
+      PORT: 8080
       DB_URL: jdbc:postgresql://db:5432/crm
-      DB_USER: crm
       DB_PASSWORD: ${DB_PASSWORD:-crm}
       JWT_SECRET: ${JWT_SECRET:-local-dev-secret-change-me-0123456789abcdef}
       WEBHOOK_SECRET: ${WEBHOOK_SECRET:-dev-webhook-secret}
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:-dev-internal-token}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin12345}
       REDIS_HOST: redis
       KAFKA_BOOTSTRAP: kafka:29092
+    # порт наружу не публикуется: только через gateway
+
+  notification-service:
+    build:
+      context: .
+      args:
+        SERVICE: notification-service
+    depends_on:
+      db: {condition: service_healthy}
+      kafka: {condition: service_healthy}
+    environment:
+      PORT: 8080
+      DB_URL: jdbc:postgresql://db:5432/notifications
+      DB_PASSWORD: ${DB_PASSWORD:-crm}
+      JWT_SECRET: ${JWT_SECRET:-local-dev-secret-change-me-0123456789abcdef}
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:-dev-internal-token}
+      CRM_URL: http://crm-service:8080
+      KAFKA_BOOTSTRAP: kafka:29092
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
       TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+
+  gateway:
+    build:
+      context: .
+      args:
+        SERVICE: gateway
+    depends_on:
+      redis: {condition: service_healthy}
+      crm-service: {condition: service_started}
+      notification-service: {condition: service_started}
+    environment:
+      PORT: 8080
+      CRM_URL: http://crm-service:8080
+      NOTIFICATION_URL: http://notification-service:8080
+      REDIS_HOST: redis
     ports:
       - "8080:8080"
 

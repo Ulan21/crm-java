@@ -1,13 +1,46 @@
-# CRM для отдела продаж — Java / Spring Boot
+# CRM для отдела продаж — микросервисы на Java / Spring Boot
 
 Бэкенд CRM для компании с несколькими филиалами: заказы, заявки с сайта, база клиентов, каталог,
 сотрудники с ролями, сводка продаж. Модель данных и бизнес-правила взяты из реальной CRM,
 которая работает в продакшене у торговой компании (там она на Python/FastAPI). Здесь та же предметная
-область переписана на Java так, как это принято в коммерческой разработке.
+область переписана на Java так, как это принято в коммерческой разработке: несколько сервисов,
+Kafka между ними, API Gateway, кэш и блокировки в Redis.
+
+![CI](https://github.com/Ulan21/crm-java/actions/workflows/ci.yml/badge.svg)
 
 ![Java](https://img.shields.io/badge/Java-25-orange) ![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.2-green)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-18-blue) ![Kafka](https://img.shields.io/badge/Kafka-4.4-black)
 ![Redis](https://img.shields.io/badge/Redis-8-red)
+
+## Архитектура
+
+```
+                       ┌─────────────────────────────┐
+  браузер / сайт ────► │ gateway  :8080              │  маршруты, лимиты запросов (Redis),
+                       │ Spring Cloud Gateway        │  X-Request-Id, CORS
+                       └──────┬───────────────┬──────┘
+                 /api/**      │               │  /api/notifications/**
+                              ▼               ▼
+          ┌───────────────────────┐     ┌──────────────────────────┐
+          │ crm-service           │     │ notification-service     │
+          │ заказы, заявки,       │     │ уведомления в Telegram,  │
+          │ клиенты, менеджеры    │◄────│ журнал отправок          │
+          │                       │ REST│ (circuit breaker)        │
+          │ PostgreSQL: crm       │ /internal                      │
+          │  └ outbox_events ─────┼──┐  │ PostgreSQL: notifications│
+          └──────────┬────────────┘  │  └────────────▲─────────────┘
+                     │ Redis         │ Kafka         │
+                     ▼               └► crm.order-events, crm.lead-events
+               кэш, лимиты,                      (+ *-dlt)
+               ShedLock
+```
+
+| Модуль | Что делает |
+|---|---|
+| `gateway` | Единая точка входа. Маршрутизирует запросы, ограничивает частоту запросов по IP (на вход — строже), проставляет `X-Request-Id`. Внутренний API `/internal/**` наружу не публикует |
+| `crm-service` | Основной сервис: заказы, заявки, клиенты, каталог, менеджеры, сводка. Публикует события через transactional outbox. История версий через Hibernate Envers |
+| `notification-service` | Отдельный сервис со своей базой. Читает события из Kafka, отправляет в Telegram, ведёт журнал. Имя менеджера получает из CRM по REST под защитой circuit breaker |
+| `crm-events` | Общая библиотека: контракты событий (формат JSON), имена топиков. Тест фиксирует формат, чтобы он не поменялся незаметно |
 
 ## Стек
 
@@ -15,6 +48,8 @@
 |---|---|
 | Язык, сборка | Java 25, Maven (wrapper) |
 | Фреймворк | Spring Boot 4.2: Web MVC, Data JPA (Hibernate 7), Validation, Security 7, Actuator |
+| Микросервисы | Spring Cloud 2026: Gateway (WebFlux) с Redis Rate Limiter, HTTP Interface-клиенты, Resilience4j (circuit breaker, retry) |
+| Аудит | Hibernate Envers: снимок заказа на каждой версии, автор и `X-Request-Id` правки |
 | БД и миграции | PostgreSQL 18, Flyway |
 | Авторизация | JWT (HS256) через OAuth2 Resource Server + refresh-токены с ротацией, BCrypt, роли и разделы, `@PreAuthorize` |
 | Брокер сообщений | Apache Kafka 4 (KRaft), Spring Kafka: transactional outbox, идемпотентный потребитель, DLT |
@@ -22,7 +57,7 @@
 | Устойчивость | `@Retryable` из Spring 7 (повторы с растущей паузой), таймауты HTTP-клиента |
 | Маппинг | MapStruct |
 | Документация API | springdoc-openapi (Swagger UI) |
-| Тесты | JUnit 6, AssertJ, Mockito, MockMvc, Testcontainers (PostgreSQL, Redis, Kafka), Awaitility, ArchUnit, JaCoCo |
+| Тесты | JUnit 6, AssertJ, Mockito, MockMvc, Testcontainers (PostgreSQL, Redis, Kafka), WireMock, Awaitility, ArchUnit, JaCoCo |
 | Эксплуатация | Docker (многоступенчатая сборка, слои), docker compose, GitHub Actions, Prometheus-метрики, структурные логи (ECS) в проде |
 
 ## Что умеет
@@ -45,9 +80,9 @@
 ## Как ходят события
 
 ```
- HTTP-запрос                                     Kafka                       Потребитель
+  crm-service                                    Kafka                  notification-service
 ┌──────────────────────────────┐         ┌───────────────────┐       ┌──────────────────────────┐
-│ OrderService                 │         │ crm.order-events  │       │ NotificationListener     │
+│ OrderService                 │         │ crm.order-events  │       │ EventListener            │
 │  ├ UPDATE orders             │  relay  │ crm.lead-events   │       │  ├ INSERT processed_events│
 │  └ INSERT outbox_events      │ ──────► │  (ключ = id,      │ ────► │  │  ON CONFLICT → дубль, │
 │     (одна транзакция)        │  1 сек  │   3 партиции)     │       │  │  пропускаем           │
@@ -100,21 +135,41 @@
     изменения, а клал результат в кэш уже после сброса, и устаревший список жил час. `transactionAware()` не
     помог: читатель с длинной транзакцией откладывал запись ещё дальше. Теперь в ключе есть номер версии,
     который растёт после коммита. Старые данные остаются под старой версией и никем не читаются.
-13. **История пишется в той же транзакции,** что и изменение (`Propagation.MANDATORY`): журнал не может
+13. **База на каждый сервис.** У notification-service своя PostgreSQL-база; в таблицы CRM он не ходит.
+    Данные, которые ему нужны (номер заказа, филиал), едут прямо в событии (event-carried state transfer).
+    Контракт событий — отдельный модуль `crm-events`, статусы в нём строками: новый статус в CRM не роняет
+    потребителя, а незнакомые поля и типы событий он пропускает.
+14. **Синхронный вызов — только с защитой.** За именем менеджера notification-service ходит в CRM
+    (`/internal/managers/{id}`, свой токен, наружу через gateway не опубликован). Короткие таймауты, retry
+    и circuit breaker: если CRM лежит, после серии ошибок сервис на 30 секунд перестаёт туда ходить,
+    а уведомление уходит с «менеджер #5» вместо имени. Тест `crmOutageOpensCircuitBreaker` проверяет и
+    размыкание, и то, что лишних вызовов не было.
+15. **Gateway как первая линия защиты.** Лимит на `/api/auth/login` — 10 запросов в запас и 1 в секунду
+    с одного IP: перебор паролей упирается в `429` ещё до CRM (вторая линия — блокировка логина в CRM).
+    Счётчики лимитов в Redis, поэтому они общие для всех экземпляров gateway.
+16. **Hibernate Envers рядом с ручным журналом.** Журнал (`history`) отвечает на «что сделали», Envers — «каким
+    был заказ целиком в тот момент». `GET /api/orders/{id}/revisions` отдаёт снимок заказа и его позиций на каждой
+    версии, автора (из JWT) и `X-Request-Id` от gateway: по нему правку можно найти в логах всех сервисов.
+17. **История пишется в той же транзакции,** что и изменение (`Propagation.MANDATORY`): журнал не может
    разойтись с данными.
-14. **Ошибки в формате RFC 9457** (`application/problem+json`) с машинным `code`: `bad_transition`, `not_paid`,
+18. **Ошибки в формате RFC 9457** (`application/problem+json`) с машинным `code`: `bad_transition`, `not_paid`,
    `stale_data`, `validation_failed` (с полями) и т.д.
-15. **Без N+1.** Списки грузятся одним запросом через `@EntityGraph`, `open-in-view` выключен.
-16. **Деньги — `BigDecimal` и `numeric(18,2)`, время — `Instant` и `timestamptz` в UTC.**
+19. **Без N+1.** Списки грузятся одним запросом через `@EntityGraph`, `open-in-view` выключен.
+20. **Деньги — `BigDecimal` и `numeric(18,2)`, время — `Instant` и `timestamptz` в UTC.**
     Цена копируется в позицию заказа: смена прайса не меняет старые заказы.
-17. **Схема БД — только через Flyway,** Hibernate её лишь проверяет (`ddl-auto: validate`).
+21. **Схема БД — только через Flyway,** Hibernate её лишь проверяет (`ddl-auto: validate`).
 
 ## Структура
 
-Код разложен по фичам: каждая папка — отдельный модуль предметной области.
+```
+crm-events/            контракты событий (общая библиотека)
+gateway/               Spring Cloud Gateway
+notification-service/  inbox/ (потребитель), delivery/ (Telegram), crm/ (клиент + circuit breaker), history/
+crm-service/           основной сервис, код разложен по фичам:
+```
 
 ```
-src/main/java/kz/signtech/crm/
+crm-service/src/main/java/kz/signtech/crm/
 ├── auth/         вход, профиль, смена пароля
 ├── security/     JWT, роли/разделы, CurrentUser, вебхук-секрет, первый админ
 ├── branch/       филиалы
@@ -127,8 +182,11 @@ src/main/java/kz/signtech/crm/
 ├── dashboard/    сводка продаж
 ├── integration/  вебхуки сайта
 ├── trash/        корзина
+├── outbox/       transactional outbox → Kafka
+├── audit/        Hibernate Envers: ревизии и история версий заказа
+├── internal/     внутренний API для других сервисов
 └── common/       ошибки, базовая сущность, пагинация, телефоны, конфиги
-src/main/resources/db/migration/   миграции Flyway
+crm-service/src/main/resources/db/migration/   миграции Flyway
 ```
 
 ## Запуск
@@ -139,17 +197,18 @@ src/main/resources/db/migration/   миграции Flyway
 docker compose up --build
 ```
 
-Поднимутся PostgreSQL, Redis, Kafka, Kafka UI и приложение.
+Поднимутся PostgreSQL (две базы), Redis, Kafka, Kafka UI и три сервиса. Наружу открыт только gateway.
 Swagger UI: http://localhost:8080/api/docs, вход: `admin` / `admin12345`.
-Kafka UI (топики, сообщения, отставание потребителей): http://localhost:8081.
+Kafka UI (топики, сообщения, отставание потребителей): http://localhost:8090.
 Чтобы уведомления шли в Telegram, задайте `TELEGRAM_BOT_TOKEN` и `TELEGRAM_CHAT_ID` в `.env`.
 
-**Без Docker** (нужны JDK 25, PostgreSQL, Redis и Kafka):
+**Без Docker** (нужны JDK 25, PostgreSQL с базами `crm` и `notifications`, Redis и Kafka):
 
 ```bash
-export DB_URL=jdbc:postgresql://localhost:5432/crm DB_USER=crm DB_PASSWORD=crm ADMIN_PASSWORD=admin12345 \
-       REDIS_HOST=localhost KAFKA_BOOTSTRAP=localhost:9092
-./mvnw spring-boot:run
+./mvnw -DskipTests install
+PORT=8081 ADMIN_PASSWORD=admin12345 java -jar crm-service/target/crm-service-*.jar
+PORT=8082 CRM_URL=http://localhost:8081 java -jar notification-service/target/notification-service-*.jar
+PORT=8080 CRM_URL=http://localhost:8081 NOTIFICATION_URL=http://localhost:8082 java -jar gateway/target/gateway-*.jar
 ```
 
 Если `ADMIN_PASSWORD` не задан, при первом запуске пароль администратора сгенерируется и один раз напечатается в лог.
@@ -157,7 +216,7 @@ export DB_URL=jdbc:postgresql://localhost:5432/crm DB_USER=crm DB_PASSWORD=crm A
 ## Тесты
 
 ```bash
-./mvnw verify          # юнит + интеграционные (PostgreSQL, Redis, Kafka в Testcontainers), отчёт: target/site/jacoco
+./mvnw verify          # все модули: юнит + интеграционные (Testcontainers, WireMock), отчёты: */target/site/jacoco
 ./mvnw test            # только юнит-тесты, без БД
 ```
 
@@ -165,11 +224,15 @@ export DB_URL=jdbc:postgresql://localhost:5432/crm DB_USER=crm DB_PASSWORD=crm A
   правила назначения на моках Mockito.
 - `*IT` — интеграционные (Failsafe): реальный HTTP-запрос через MockMvc → Spring Security → сервис → PostgreSQL,
   плюс полный путь события: outbox → Kafka → потребитель → уведомление, дубли, DLT, кэш в Redis.
+- `NotificationIT` — сервис уведомлений с настоящими Kafka и PostgreSQL; Telegram и CRM — поддельные HTTP-серверы
+  (WireMock): повторы при сбое Telegram, дубли, DLT, circuit breaker при падении CRM, доступ к журналу по JWT.
+- `GatewayIT` — маршруты, закрытый `/internal`, `X-Request-Id`, лимит на вход по IP.
+- `ContractTest` — формат JSON событий в `crm-events`.
 - `ArchitectureTest` — правила архитектуры на ArchUnit: контроллеры не ходят в репозитории и не отдают сущности,
   бизнес-модули не зависят от Kafka, модуль клиентов не зависит от заказов, нет внедрения через поля.
 
 Без Docker интеграционные тесты можно направить на уже запущенные сервисы:
-`TEST_DB_URL=jdbc:postgresql://localhost:5432/crm_test TEST_REDIS_HOST=localhost TEST_KAFKA_BOOTSTRAP=localhost:9092`.
+`TEST_DB_URL=… TEST_NOTIFICATIONS_DB_URL=… TEST_REDIS_HOST=localhost TEST_KAFKA_BOOTSTRAP=localhost:9092`.
 
 ## Пример: от заявки до заказа
 
@@ -196,5 +259,7 @@ curl -X POST localhost:8080/api/leads/1/convert -H "Authorization: Bearer $TOKEN
 - [ ] Чаты WhatsApp/Instagram (вебхуки, очередь диалогов)
 - [ ] Обмен с 1С: остатки и продажи через OData
 - [x] Уведомления в Telegram через Kafka
+- [x] Микросервисы: gateway, notification-service, контракты событий
+- [x] История версий (Hibernate Envers)
 - [ ] Трассировка запросов (OpenTelemetry) и дашборды Grafana
 - [ ] Фронтенд (Vue 3)
