@@ -40,6 +40,7 @@ Kafka между ними, API Gateway, кэш и блокировки в Redis.
 | `gateway` | Единая точка входа. Маршрутизирует запросы, ограничивает частоту запросов по IP (на вход — строже), проставляет `X-Request-Id`. Внутренний API `/internal/**` наружу не публикует |
 | `crm-service` | Основной сервис: заказы, заявки, клиенты, каталог, менеджеры, сводка. Публикует события через transactional outbox. История версий через Hibernate Envers |
 | `notification-service` | Отдельный сервис со своей базой. Читает события из Kafka, отправляет в Telegram, ведёт журнал. Имя менеджера получает из CRM по REST под защитой circuit breaker |
+| `frontend` | Vue 3 + TypeScript + Vite + Pinia: сводка, заказы с историей версий, очередь заявок, клиенты, каталог, сотрудники, журнал уведомлений. Автопродление токена одним запросом на все параллельные вызовы |
 | `crm-events` | Общая библиотека: контракты событий (формат JSON), имена топиков. Тест фиксирует формат, чтобы он не поменялся незаметно |
 
 ## Стек
@@ -211,6 +212,16 @@ PORT=8082 CRM_URL=http://localhost:8081 java -jar notification-service/target/no
 PORT=8080 CRM_URL=http://localhost:8081 NOTIFICATION_URL=http://localhost:8082 java -jar gateway/target/gateway-*.jar
 ```
 
+**Фронтенд** (нужен Node.js 24, бэкенд уже запущен):
+
+```bash
+cd frontend && npm install && npm run dev      # http://localhost:5173, запросы /api идут в gateway
+BASE=http://localhost:8080 npm run seed         # демо-данные: товары, сотрудники, заказы, заявки
+```
+
+Входы после `seed`: `admin` / `admin12345`, `head` / `password1` (руководитель, все филиалы),
+`aidana` / `password1` (менеджер Алматы — видит только свой филиал).
+
 Если `ADMIN_PASSWORD` не задан, при первом запуске пароль администратора сгенерируется и один раз напечатается в лог.
 
 ## Тесты
@@ -262,4 +273,4 @@ curl -X POST localhost:8080/api/leads/1/convert -H "Authorization: Bearer $TOKEN
 - [x] Микросервисы: gateway, notification-service, контракты событий
 - [x] История версий (Hibernate Envers)
 - [ ] Трассировка запросов (OpenTelemetry) и дашборды Grafana
-- [ ] Фронтенд (Vue 3)
+- [x] Фронтенд (Vue 3 + TypeScript)

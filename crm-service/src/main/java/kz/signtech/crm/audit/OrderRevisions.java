@@ -6,6 +6,10 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Map;
+import java.util.stream.Collectors;
+import kz.signtech.crm.manager.Manager;
+import kz.signtech.crm.manager.ManagerRepository;
 import kz.signtech.crm.order.Order;
 import kz.signtech.crm.order.OrderItem;
 import kz.signtech.crm.order.OrderService;
@@ -26,10 +30,12 @@ public class OrderRevisions {
 
     private final EntityManager em;
     private final OrderService orders;
+    private final ManagerRepository managers;
 
-    OrderRevisions(EntityManager em, OrderService orders) {
+    OrderRevisions(EntityManager em, OrderService orders, ManagerRepository managers) {
         this.em = em;
         this.orders = orders;
+        this.managers = managers;
     }
 
     @Transactional(readOnly = true)
@@ -44,6 +50,9 @@ public class OrderRevisions {
                 .addOrder(AuditEntity.revisionNumber().asc())
                 .getResultList();
 
+        // имена сотрудников одним запросом: авторы ревизий и ответственные в снимках
+        Map<Long, String> names = managers.findAll().stream()
+                .collect(Collectors.toMap(Manager::getId, Manager::getFullName));
         List<OrderRevisionDto> result = new ArrayList<>();
         Snapshot previous = null;
         for (Object[] row : rows) {
@@ -58,25 +67,28 @@ public class OrderRevisions {
                     .addOrder(AuditEntity.property("position").asc())
                     .getResultList();
 
-            Snapshot current = Snapshot.of(order, items);
+            Snapshot current = Snapshot.of(order, items, names);
             result.add(new OrderRevisionDto(rev.getId(), Instant.ofEpochMilli(rev.getTimestamp()), rev.getManagerId(),
-                    rev.getRequestId(), type.name(), current, current.diff(previous)));
+                    names.get(rev.getManagerId()), rev.getRequestId(), type.name(), current, current.diff(previous)));
             previous = current;
         }
         return result;
     }
 
-    public record OrderRevisionDto(Long revision, Instant at, Long authorId, String requestId, String type,
+    public record OrderRevisionDto(Long revision, Instant at, Long authorId, String authorName, String requestId,
+            String type,
             Snapshot snapshot, List<String> changes) {
     }
 
     /** Состояние заказа на момент ревизии. */
-    public record Snapshot(String status, BigDecimal total, boolean paid, Long managerId, Long branchId,
-            String deliveryType, String address, boolean deleted, List<ItemSnapshot> items) {
+    public record Snapshot(String status, String statusLabel, BigDecimal total, boolean paid, Long managerId,
+            String managerName, Long branchId, String deliveryType, String address, boolean deleted,
+            List<ItemSnapshot> items) {
 
-        static Snapshot of(Order o, List<OrderItem> items) {
-            return new Snapshot(o.getStatus().name(), o.getTotal(), o.isPaid(),
-                    o.getManager() == null ? null : o.getManager().getId(),
+        static Snapshot of(Order o, List<OrderItem> items, Map<Long, String> names) {
+            Long managerId = o.getManager() == null ? null : o.getManager().getId();
+            return new Snapshot(o.getStatus().name(), o.getStatus().label(), o.getTotal(), o.isPaid(),
+                    managerId, names.get(managerId),
                     o.getBranch() == null ? null : o.getBranch().getId(),
                     o.getDeliveryType().name(), o.getAddress(), o.getDeletedAt() != null,
                     items.stream().map(i -> new ItemSnapshot(i.getName(), i.getPrice(), i.getQuantity())).toList());
@@ -89,12 +101,12 @@ public class OrderRevisions {
                 changes.add("Создан");
                 return changes;
             }
-            field(changes, "Статус", before.status, status);
+            field(changes, "Статус", before.statusLabel, statusLabel);
             if (before.total.compareTo(total) != 0) {
                 changes.add("Сумма: " + before.total + " → " + total);
             }
             field(changes, "Оплачен", before.paid ? "да" : "нет", paid ? "да" : "нет");
-            field(changes, "Ответственный", before.managerId, managerId);
+            field(changes, "Ответственный", before.managerName, managerName);
             field(changes, "Филиал", before.branchId, branchId);
             field(changes, "Доставка", before.deliveryType, deliveryType);
             field(changes, "Адрес", before.address, address);

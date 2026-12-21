@@ -37,12 +37,13 @@ class OrderRevisionsIT extends IntegrationTest {
                 .andExpect(jsonPath("$[0].changes[0]").value("Создан"))
                 .andExpect(jsonPath("$[0].snapshot.items.length()").value(1))
                 .andExpect(jsonPath("$[2].authorId").value(aidanaId))
+                .andExpect(jsonPath("$[2].authorName").value("aidana"))
                 .andExpect(jsonPath("$[2].requestId").value("req-abc-12345"))
                 .andExpect(jsonPath("$[3].snapshot.total").value(23000.00))
                 .andExpect(jsonPath("$[3].snapshot.items.length()").value(2));
 
         List<String> statusChange = read(revisions, "$[2].changes");
-        assertThat(statusChange).contains("Статус: NEW → PROCESSING", "Ответственный: — → " + aidanaId);
+        assertThat(statusChange).contains("Статус: Новый → В работе", "Ответственный: — → aidana");
         List<String> itemsChange = read(revisions, "$[3].changes");
         assertThat(itemsChange).containsExactly("Сумма: 20000.00 → 23000.00", "Состав: 1 поз. → 2 поз.");
         // первая версия по-прежнему видна такой, какой была

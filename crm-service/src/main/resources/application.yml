@@ -44,6 +44,7 @@ spring:
       enabled: true
 
 server:
+  port: ${PORT:8080}
   # за gateway: адрес и схему берём из X-Forwarded-* (иначе Swagger и ссылки указывают на внутренний порт)
   forward-headers-strategy: framework
   error:
