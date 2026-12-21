@@ -1,0 +1,54 @@
+# Развёртывание демо на сервере: docker compose -f compose.yaml -f compose.server.yaml up -d --build
+# Наружу ничего не публикуется напрямую: фронтенд и Grafana слушают только 127.0.0.1,
+# а в интернет их выставляет обратный прокси сервера (Caddy) с HTTPS.
+x-defaults: &defaults
+  restart: unless-stopped
+
+services:
+  db:
+    <<: *defaults
+    ports: !reset []
+    mem_limit: 512m
+  redis:
+    <<: *defaults
+    ports: !reset []
+    command: ["redis-server", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru"]
+    mem_limit: 192m
+  kafka:
+    <<: *defaults
+    ports: !reset []
+    environment:
+      KAFKA_HEAP_OPTS: "-Xms256m -Xmx512m"
+    mem_limit: 1g
+  kafka-ui:
+    profiles: ["debug"]          # на сервере не запускается
+  crm-service:
+    <<: *defaults
+    mem_limit: 768m
+  notification-service:
+    <<: *defaults
+    mem_limit: 512m
+  gateway:
+    <<: *defaults
+    ports: !reset []             # снаружи — через фронтенд (nginx проксирует /api в gateway)
+    mem_limit: 512m
+  frontend:
+    <<: *defaults
+    ports: !override ["127.0.0.1:3000:80"]
+    mem_limit: 64m
+  prometheus:
+    <<: *defaults
+    ports: !reset []
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=7d"]
+    mem_limit: 512m
+  grafana:
+    <<: *defaults
+    ports: !override ["127.0.0.1:3001:3000"]
+    environment:
+      # гости видят дашборды без входа, но ничего не могут изменить
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_SERVER_ROOT_URL: ${GRAFANA_ROOT_URL:-http://localhost:3001/}
+      GF_SERVER_SERVE_FROM_SUB_PATH: "true"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    mem_limit: 256m

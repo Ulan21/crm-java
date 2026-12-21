@@ -223,6 +223,11 @@ Swagger UI: http://localhost:8080/api/docs, вход: `admin` / `admin12345`.
 Kafka UI (топики, сообщения, отставание потребителей): http://localhost:8090.
 Чтобы уведомления шли в Telegram, задайте `TELEGRAM_BOT_TOKEN` и `TELEGRAM_CHAT_ID` в `.env`.
 
+**На сервере** (демо): `docker compose -f compose.yaml -f compose.server.yaml up -d --build`.
+Серверный файл убирает порты баз, Kafka и Redis, ограничивает память контейнерам, включает автоперезапуск,
+открывает фронтенд и Grafana (только просмотр) лишь на `127.0.0.1` — в интернет их выставляет обратный прокси с HTTPS.
+Секреты — в `.env` на сервере, в репозитории только `.env.example`.
+
 **Без Docker** (нужны JDK 25, PostgreSQL с базами `crm` и `notifications`, Redis и Kafka):
 
 ```bash
