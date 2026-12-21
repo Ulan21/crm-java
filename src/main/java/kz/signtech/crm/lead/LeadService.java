@@ -27,6 +27,8 @@ import kz.signtech.crm.security.Section;
 import kz.signtech.crm.timeline.EntityType;
 import kz.signtech.crm.timeline.HistoryService;
 import kz.signtech.crm.timeline.TimelineTarget;
+import kz.signtech.crm.lead.LeadEvents.LeadCreated;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.access.AccessDeniedException;
@@ -44,10 +46,12 @@ public class LeadService implements TimelineTarget {
     private final OrderService orders;
     private final HistoryService history;
     private final LeadMapper mapper;
+    private final ApplicationEventPublisher events;
     private final Clock clock;
 
     public LeadService(LeadRepository leads, BranchService branches, ClientService clients, ManagerService managers,
-            OrderService orders, HistoryService history, LeadMapper mapper, Clock clock) {
+            OrderService orders, HistoryService history, LeadMapper mapper, ApplicationEventPublisher events,
+            Clock clock) {
         this.leads = leads;
         this.branches = branches;
         this.clients = clients;
@@ -55,6 +59,7 @@ public class LeadService implements TimelineTarget {
         this.orders = orders;
         this.history = history;
         this.mapper = mapper;
+        this.events = events;
         this.clock = clock;
     }
 
@@ -222,7 +227,10 @@ public class LeadService implements TimelineTarget {
                 .orElseThrow(() -> new BusinessException("bad_phone", "Некорректный номер телефона: " + rawPhone));
         Lead lead = new Lead(source, name == null ? null : name.trim(), phone, branch);
         lead.describe(formName, email, productName, message);
-        return leads.save(lead);
+        leads.save(lead);
+        events.publishEvent(new LeadCreated(lead.getId(), lead.getName(), phone, productName,
+                branch == null ? null : branch.getId(), source.name()));
+        return lead;
     }
 
     private Lead visible(long id, CurrentUser user) {

@@ -119,7 +119,8 @@ public class OrderService implements TimelineTarget {
         history.record(EntityType.ORDER, order.getId(), actorId, "created",
                 "Источник: " + n.source() + ", сумма: " + order.getTotal());
         events.publishEvent(new OrderCreated(order.getId(), order.getNumber(),
-                n.branch() == null ? null : n.branch().getId(), n.externalId() != null));
+                n.branch() == null ? null : n.branch().getId(), order.getTotal(), n.source().name(),
+                n.externalId() != null));
         return order;
     }
 

@@ -4,6 +4,8 @@ import java.util.List;
 import java.util.Locale;
 import kz.signtech.crm.common.error.ConflictException;
 import kz.signtech.crm.common.error.NotFoundException;
+import kz.signtech.crm.common.config.RedisConfig;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -12,11 +14,14 @@ import org.springframework.transaction.annotation.Transactional;
 public class BranchService {
 
     private final BranchRepository branches;
+    private final BranchCacheVersion cacheVersion;
 
-    public BranchService(BranchRepository branches) {
+    public BranchService(BranchRepository branches, BranchCacheVersion cacheVersion) {
         this.branches = branches;
+        this.cacheVersion = cacheVersion;
     }
 
+    @Cacheable(cacheNames = RedisConfig.BRANCHES, key = "@branchCacheVersion.current()")
     public List<BranchDto> list() {
         return branches.findAllByOrderByNameAsc().stream().map(BranchDto::of).toList();
     }
@@ -35,7 +40,9 @@ public class BranchService {
         if (branches.existsByCodeIgnoreCase(code)) {
             throw new ConflictException("Филиал с кодом " + code + " уже есть");
         }
-        return BranchDto.of(branches.save(new Branch(code, req.name(), req.city())));
+        BranchDto created = BranchDto.of(branches.save(new Branch(code, req.name(), req.city())));
+        cacheVersion.bump();
+        return created;
     }
 
     @Transactional
@@ -45,6 +52,7 @@ public class BranchService {
         if (req.active() != null) {
             branch.setActive(req.active());
         }
+        cacheVersion.bump();
         return BranchDto.of(branch);
     }
 }

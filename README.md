@@ -6,7 +6,8 @@
 область переписана на Java так, как это принято в коммерческой разработке.
 
 ![Java](https://img.shields.io/badge/Java-25-orange) ![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.2-green)
-![PostgreSQL](https://img.shields.io/badge/PostgreSQL-18-blue)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-18-blue) ![Kafka](https://img.shields.io/badge/Kafka-4.4-black)
+![Redis](https://img.shields.io/badge/Redis-8-red)
 
 ## Стек
 
@@ -16,9 +17,12 @@
 | Фреймворк | Spring Boot 4.2: Web MVC, Data JPA (Hibernate 7), Validation, Security 7, Actuator |
 | БД и миграции | PostgreSQL 18, Flyway |
 | Авторизация | JWT (HS256) через OAuth2 Resource Server + refresh-токены с ротацией, BCrypt, роли и разделы, `@PreAuthorize` |
+| Брокер сообщений | Apache Kafka 4 (KRaft), Spring Kafka: transactional outbox, идемпотентный потребитель, DLT |
+| Кэш и координация | Redis 8: Spring Cache, ShedLock (распределённые блокировки задач), счётчики попыток входа (Lua) |
+| Устойчивость | `@Retryable` из Spring 7 (повторы с растущей паузой), таймауты HTTP-клиента |
 | Маппинг | MapStruct |
 | Документация API | springdoc-openapi (Swagger UI) |
-| Тесты | JUnit 6, AssertJ, Mockito, MockMvc, Testcontainers, JaCoCo |
+| Тесты | JUnit 6, AssertJ, Mockito, MockMvc, Testcontainers (PostgreSQL, Redis, Kafka), Awaitility, ArchUnit, JaCoCo |
 | Эксплуатация | Docker (многоступенчатая сборка, слои), docker compose, GitHub Actions, Prometheus-метрики, структурные логи (ECS) в проде |
 
 ## Что умеет
@@ -35,6 +39,23 @@
 - **Лента** — комментарии и журнал действий (кто, когда, что изменил) у заказов, заявок и клиентов.
 - **Сводка** — выручка, средний чек, заказы по статусам, топ менеджеров за период. Период считается по времени Алматы.
 - **Вебхуки сайта** — приём заказов и заявок с сайта и из мобильного приложения по общему секрету.
+- **События и уведомления** — создание, отмена и назначение заказа, новая заявка уходят в Kafka;
+  сервис уведомлений читает их и пишет в Telegram.
+
+## Как ходят события
+
+```
+ HTTP-запрос                                     Kafka                       Потребитель
+┌──────────────────────────────┐         ┌───────────────────┐       ┌──────────────────────────┐
+│ OrderService                 │         │ crm.order-events  │       │ NotificationListener     │
+│  ├ UPDATE orders             │  relay  │ crm.lead-events   │       │  ├ INSERT processed_events│
+│  └ INSERT outbox_events      │ ──────► │  (ключ = id,      │ ────► │  │  ON CONFLICT → дубль, │
+│     (одна транзакция)        │  1 сек  │   3 партиции)     │       │  │  пропускаем           │
+└──────────────────────────────┘         └────────┬──────────┘       │  └ Telegram (@Retryable)  │
+           OutboxRelay: SKIP LOCKED + ShedLock    │ 3 неудачи        └──────────────────────────┘
+                                                  ▼
+                                          *-dlt (dead letter)
+```
 
 ## Инженерные решения
 
@@ -58,17 +79,35 @@
 7. **Защита от перебора пароля.** После 5 неудачных попыток логин блокируется на 15 минут (`429` + `Retry-After`).
    Счётчик ведётся по логину, а не по IP, потому что менеджеры филиала выходят в интернет через один NAT.
    Время ответа не выдаёт, существует ли логин.
-8. **Уведомления — после коммита.** Доменные события (`OrderCreated`, `OrderStatusChanged`) обрабатываются через
-   `@TransactionalEventListener` + `@Async`. Если транзакция откатилась, уведомление не уйдёт, а медленный
-   внешний сервис не тормозит ответ API.
-9. **История пишется в той же транзакции,** что и изменение (`Propagation.MANDATORY`): журнал не может
+8. **Transactional outbox вместо «отправить в Kafka из сервиса».** Если слать в Kafka прямо в транзакции,
+   то при откате заказа событие уже ушло, а при недоступной Kafka падает создание заказа. Поэтому событие
+   пишется в таблицу `outbox_events` той же транзакцией, а `OutboxRelay` раз в секунду отправляет пачку в Kafka
+   (`acks=all`, идемпотентный продюсер) и отмечает отправленные. Отправка строго по порядку: при ошибке пачка
+   останавливается, чтобы «Заказ отменён» не обогнал «Заказ создан». Бизнес-модули Kafka не видят — это
+   проверяет ArchUnit.
+9. **Потребитель идемпотентен.** Гарантия доставки — «хотя бы один раз», дубли возможны. Отметка в
+   `processed_events` (`INSERT … ON CONFLICT DO NOTHING`) и отправка уведомления — в одной транзакции:
+   упала отправка — откатилась отметка — Kafka доставит снова. Тест шлёт одно событие дважды и проверяет,
+   что уведомление одно.
+10. **Dead letter topic.** После нескольких повторов с растущей паузой сообщение уходит в `*-dlt` с причиной
+    в заголовках и не блокирует партицию. Битый JSON уходит туда сразу, без повторов. DLT-топики создаются
+    заранее: без этого первая отправка в DLT ждала автосоздания топика и подвешивала потребителя (поймано тестом).
+11. **Redis для того, что должно быть общим у нескольких экземпляров.** Счётчик попыток входа (в памяти процесса
+    перебор обходился бы попаданием на соседний экземпляр). Блокировки фоновых задач через ShedLock: relay и
+    чистка не запускаются дважды. Кэш сводки с ключом по видимости пользователя: менеджер Алматы не получит
+    закэшированную сводку по всем филиалам. Если Redis недоступен, вход продолжает работать (fail-open).
+12. **Версионированный ключ кэша вместо `@CacheEvict`.** Тест поймал гонку: читатель начинал чтение до коммита
+    изменения, а клал результат в кэш уже после сброса, и устаревший список жил час. `transactionAware()` не
+    помог: читатель с длинной транзакцией откладывал запись ещё дальше. Теперь в ключе есть номер версии,
+    который растёт после коммита. Старые данные остаются под старой версией и никем не читаются.
+13. **История пишется в той же транзакции,** что и изменение (`Propagation.MANDATORY`): журнал не может
    разойтись с данными.
-10. **Ошибки в формате RFC 9457** (`application/problem+json`) с машинным `code`: `bad_transition`, `not_paid`,
+14. **Ошибки в формате RFC 9457** (`application/problem+json`) с машинным `code`: `bad_transition`, `not_paid`,
    `stale_data`, `validation_failed` (с полями) и т.д.
-11. **Без N+1.** Списки грузятся одним запросом через `@EntityGraph`, `open-in-view` выключен.
-12. **Деньги — `BigDecimal` и `numeric(18,2)`, время — `Instant` и `timestamptz` в UTC.**
+15. **Без N+1.** Списки грузятся одним запросом через `@EntityGraph`, `open-in-view` выключен.
+16. **Деньги — `BigDecimal` и `numeric(18,2)`, время — `Instant` и `timestamptz` в UTC.**
     Цена копируется в позицию заказа: смена прайса не меняет старые заказы.
-13. **Схема БД — только через Flyway,** Hibernate её лишь проверяет (`ddl-auto: validate`).
+17. **Схема БД — только через Flyway,** Hibernate её лишь проверяет (`ddl-auto: validate`).
 
 ## Структура
 
@@ -100,12 +139,16 @@ src/main/resources/db/migration/   миграции Flyway
 docker compose up --build
 ```
 
+Поднимутся PostgreSQL, Redis, Kafka, Kafka UI и приложение.
 Swagger UI: http://localhost:8080/api/docs, вход: `admin` / `admin12345`.
+Kafka UI (топики, сообщения, отставание потребителей): http://localhost:8081.
+Чтобы уведомления шли в Telegram, задайте `TELEGRAM_BOT_TOKEN` и `TELEGRAM_CHAT_ID` в `.env`.
 
-**Без Docker** (нужны JDK 25 и PostgreSQL):
+**Без Docker** (нужны JDK 25, PostgreSQL, Redis и Kafka):
 
 ```bash
-export DB_URL=jdbc:postgresql://localhost:5432/crm DB_USER=crm DB_PASSWORD=crm ADMIN_PASSWORD=admin12345
+export DB_URL=jdbc:postgresql://localhost:5432/crm DB_USER=crm DB_PASSWORD=crm ADMIN_PASSWORD=admin12345 \
+       REDIS_HOST=localhost KAFKA_BOOTSTRAP=localhost:9092
 ./mvnw spring-boot:run
 ```
 
@@ -114,15 +157,19 @@ export DB_URL=jdbc:postgresql://localhost:5432/crm DB_USER=crm DB_PASSWORD=crm A
 ## Тесты
 
 ```bash
-./mvnw verify          # юнит + интеграционные (PostgreSQL в Testcontainers), отчёт: target/site/jacoco
+./mvnw verify          # юнит + интеграционные (PostgreSQL, Redis, Kafka в Testcontainers), отчёт: target/site/jacoco
 ./mvnw test            # только юнит-тесты, без БД
 ```
 
 - `*Test` — юнит-тесты (Surefire): автомат статусов, правила заказа и заявки, нормализация телефонов,
   правила назначения на моках Mockito.
-- `*IT` — интеграционные (Failsafe): реальный HTTP-запрос через MockMvc → Spring Security → сервис → PostgreSQL.
+- `*IT` — интеграционные (Failsafe): реальный HTTP-запрос через MockMvc → Spring Security → сервис → PostgreSQL,
+  плюс полный путь события: outbox → Kafka → потребитель → уведомление, дубли, DLT, кэш в Redis.
+- `ArchitectureTest` — правила архитектуры на ArchUnit: контроллеры не ходят в репозитории и не отдают сущности,
+  бизнес-модули не зависят от Kafka, модуль клиентов не зависит от заказов, нет внедрения через поля.
 
-Без Docker интеграционные тесты можно направить на готовую базу: `TEST_DB_URL=jdbc:postgresql://localhost:5432/crm_test`.
+Без Docker интеграционные тесты можно направить на уже запущенные сервисы:
+`TEST_DB_URL=jdbc:postgresql://localhost:5432/crm_test TEST_REDIS_HOST=localhost TEST_KAFKA_BOOTSTRAP=localhost:9092`.
 
 ## Пример: от заявки до заказа
 
@@ -148,5 +195,6 @@ curl -X POST localhost:8080/api/leads/1/convert -H "Authorization: Bearer $TOKEN
 - [x] Refresh-токены с ротацией и ограничение попыток входа
 - [ ] Чаты WhatsApp/Instagram (вебхуки, очередь диалогов)
 - [ ] Обмен с 1С: остатки и продажи через OData
-- [ ] Уведомления в Telegram (точка подключения: `OrderNotifications`)
+- [x] Уведомления в Telegram через Kafka
+- [ ] Трассировка запросов (OpenTelemetry) и дашборды Grafana
 - [ ] Фронтенд (Vue 3)

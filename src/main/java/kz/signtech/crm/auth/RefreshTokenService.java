@@ -12,6 +12,7 @@ import java.util.HexFormat;
 import java.util.UUID;
 import kz.signtech.crm.manager.Manager;
 import kz.signtech.crm.security.CrmSecurityProperties;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -79,6 +80,7 @@ public class RefreshTokenService {
     }
 
     @Scheduled(cron = "0 15 4 * * *", zone = "Asia/Almaty")
+    @SchedulerLock(name = "refresh-tokens-purge", lockAtMostFor = "PT10M")
     @Transactional
     public void purgeExpired() {
         int deleted = tokens.deleteExpired(now().minus(1, ChronoUnit.DAYS));

@@ -14,6 +14,8 @@ import kz.signtech.crm.lead.LeadRepository;
 import kz.signtech.crm.order.OrderRepository;
 import kz.signtech.crm.order.OrderStatus;
 import kz.signtech.crm.security.CurrentUser;
+import kz.signtech.crm.common.config.RedisConfig;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -40,6 +42,9 @@ public class DashboardService {
      * @param to        последний день периода (включительно), по умолчанию — сегодня
      * @param branchId  фильтр по филиалу; менеджеру всегда подставляется его филиал
      */
+    // Ключ включает видимость пользователя: менеджер Алматы не должен получить закэшированную сводку по всем филиалам
+    @Cacheable(cacheNames = RedisConfig.DASHBOARD,
+            key = "#from + '|' + #to + '|' + #branchId + '|' + #user.allBranches() + '|' + #user.branchId()")
     public Dashboard build(LocalDate from, LocalDate to, Long branchId, CurrentUser user) {
         LocalDate today = LocalDate.now(clock.withZone(ZONE));
         LocalDate start = from != null ? from : today.withDayOfMonth(1);
