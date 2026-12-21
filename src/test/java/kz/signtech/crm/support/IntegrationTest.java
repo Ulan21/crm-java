@@ -61,7 +61,7 @@ public abstract class IntegrationTest {
     /** Каждый тест начинает с чистых данных; справочники и администратор остаются. */
     @BeforeEach
     void cleanDatabase() {
-        jdbc.execute("TRUNCATE comments, history, order_items, leads, orders, clients, products RESTART IDENTITY CASCADE");
+        jdbc.execute("TRUNCATE refresh_tokens, comments, history, order_items, leads, orders, clients, products RESTART IDENTITY CASCADE");
         jdbc.execute("DELETE FROM managers WHERE login <> 'admin'");
         jdbc.execute("UPDATE managers SET active = TRUE");
         jdbc.execute("ALTER SEQUENCE order_number_seq RESTART WITH 1000");

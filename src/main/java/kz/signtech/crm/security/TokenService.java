@@ -27,7 +27,7 @@ public class TokenService {
 
     public IssuedToken issue(Manager m) {
         Instant now = Instant.now(clock);
-        Instant expiresAt = now.plus(props.tokenTtl());
+        Instant expiresAt = now.plus(props.accessTokenTtl());
         List<String> authorities = new ArrayList<>();
         m.getRole().getSections().forEach(s -> authorities.add(s.authority()));
         authorities.add("ROLE_" + m.getRole().getCode());

@@ -7,7 +7,7 @@ import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult;
 import org.springframework.security.oauth2.jwt.Jwt;
 
 /**
- * Токен живёт 12 часов, а сотрудника могут уволить посреди смены.
+ * Даже 15-минутный токен не должен работать после увольнения.
  * Поэтому при каждом запросе проверяем, что учётка ещё активна (один запрос по первичному ключу).
  */
 class ActiveManagerValidator implements OAuth2TokenValidator<Jwt> {

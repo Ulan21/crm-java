@@ -1,15 +1,20 @@
 package kz.signtech.crm.auth;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
-import kz.signtech.crm.auth.AuthDtos.LoginResponse;
+import kz.signtech.crm.auth.AuthDtos.TokenResponse;
+import kz.signtech.crm.auth.RefreshTokenService.Issued;
+import kz.signtech.crm.auth.RefreshTokenService.Rotated;
 import kz.signtech.crm.common.error.BusinessException;
+import kz.signtech.crm.manager.CredentialsRevoked;
 import kz.signtech.crm.manager.Manager;
 import kz.signtech.crm.manager.ManagerDtos.ManagerDto;
 import kz.signtech.crm.manager.ManagerRepository;
 import kz.signtech.crm.manager.ManagerService;
 import kz.signtech.crm.security.TokenService;
 import kz.signtech.crm.security.TokenService.IssuedToken;
+import org.springframework.context.event.EventListener;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -24,29 +29,50 @@ public class AuthService {
     private final ManagerRepository managers;
     private final ManagerService managerService;
     private final PasswordEncoder passwordEncoder;
-    private final TokenService tokens;
+    private final TokenService accessTokens;
+    private final RefreshTokenService refreshTokens;
+    private final LoginThrottle throttle;
     private final Clock clock;
 
     public AuthService(ManagerRepository managers, ManagerService managerService, PasswordEncoder passwordEncoder,
-            TokenService tokens, Clock clock) {
+            TokenService accessTokens, RefreshTokenService refreshTokens, LoginThrottle throttle, Clock clock) {
         this.managers = managers;
         this.managerService = managerService;
         this.passwordEncoder = passwordEncoder;
-        this.tokens = tokens;
+        this.accessTokens = accessTokens;
+        this.refreshTokens = refreshTokens;
+        this.throttle = throttle;
         this.clock = clock;
         this.dummyHash = passwordEncoder.encode("dummy-password-for-timing");
     }
 
     @Transactional
-    public LoginResponse login(String login, String password) {
+    public TokenResponse login(String login, String password) {
+        Duration wait = throttle.retryAfter(login);
+        if (!wait.isZero()) {
+            throw new TooManyAttemptsException(wait);
+        }
         Manager m = managers.findByLoginIgnoreCase(login.trim()).orElse(null);
         boolean ok = passwordEncoder.matches(password, m == null ? dummyHash : m.getPasswordHash());
         if (m == null || !ok || !m.isActive()) {
+            throttle.failed(login);
             throw new BadCredentialsException("Неверный логин или пароль");
         }
+        throttle.succeeded(login);
         m.touch(Instant.now(clock));
-        IssuedToken token = tokens.issue(m);
-        return new LoginResponse(token.value(), "Bearer", token.expiresAt(), ManagerDto.of(m));
+        return tokens(m, refreshTokens.issue(m));
+    }
+
+    /** Обмен refresh-токена на новую пару. Старый refresh больше не работает. */
+    @Transactional(noRollbackFor = BadCredentialsException.class)
+    public TokenResponse refresh(String refreshToken) {
+        Rotated rotated = refreshTokens.rotate(refreshToken);
+        rotated.manager().touch(Instant.now(clock));
+        return tokens(rotated.manager(), rotated.token());
+    }
+
+    public void logout(String refreshToken) {
+        refreshTokens.revoke(refreshToken);
     }
 
     @Transactional(readOnly = true)
@@ -61,5 +87,18 @@ public class AuthService {
             throw new BusinessException("wrong_password", "Текущий пароль указан неверно");
         }
         m.changePassword(passwordEncoder.encode(newPassword));
+        refreshTokens.revokeAll(id);
+    }
+
+    /** Сброс пароля или отключение из раздела «Менеджеры» — закрываем все сессии сотрудника. */
+    @EventListener
+    void onCredentialsRevoked(CredentialsRevoked e) {
+        refreshTokens.revokeAll(e.managerId());
+    }
+
+    private TokenResponse tokens(Manager m, Issued refresh) {
+        IssuedToken access = accessTokens.issue(m);
+        return new TokenResponse(access.value(), "Bearer", access.expiresAt(), refresh.value(), refresh.expiresAt(),
+                ManagerDto.of(m));
     }
 }

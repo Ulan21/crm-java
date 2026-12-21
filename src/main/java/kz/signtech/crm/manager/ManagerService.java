@@ -12,6 +12,7 @@ import kz.signtech.crm.manager.ManagerDtos.ManagerDto;
 import kz.signtech.crm.manager.ManagerDtos.RoleDto;
 import kz.signtech.crm.manager.ManagerDtos.UpdateManagerRequest;
 import kz.signtech.crm.security.CurrentUser;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,13 +25,15 @@ public class ManagerService {
     private final RoleRepository roles;
     private final BranchService branches;
     private final PasswordEncoder passwordEncoder;
+    private final ApplicationEventPublisher events;
 
-    public ManagerService(
-            ManagerRepository managers, RoleRepository roles, BranchService branches, PasswordEncoder passwordEncoder) {
+    public ManagerService(ManagerRepository managers, RoleRepository roles, BranchService branches,
+            PasswordEncoder passwordEncoder, ApplicationEventPublisher events) {
         this.managers = managers;
         this.roles = roles;
         this.branches = branches;
         this.passwordEncoder = passwordEncoder;
+        this.events = events;
     }
 
     public List<ManagerDto> list() {
@@ -66,6 +69,9 @@ public class ManagerService {
         }
         Role role = role(req.roleCode());
         m.updateProfile(req.fullName().trim(), normalizePhone(req.phone()), role, branchFor(role, req.branchId()));
+        if (m.isActive() && !req.active()) {
+            events.publishEvent(new CredentialsRevoked(m.getId()));
+        }
         m.setActive(req.active());
         return ManagerDto.of(m);
     }
@@ -73,6 +79,7 @@ public class ManagerService {
     @Transactional
     public void resetPassword(Long id, String password) {
         get(id).changePassword(passwordEncoder.encode(password));
+        events.publishEvent(new CredentialsRevoked(id));
     }
 
     private Role role(String code) {

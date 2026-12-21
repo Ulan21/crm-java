@@ -13,7 +13,16 @@ public final class AuthDtos {
     public record LoginRequest(@NotBlank String login, @NotBlank String password) {
     }
 
-    public record LoginResponse(String accessToken, String tokenType, Instant expiresAt, ManagerDto user) {
+    public record TokenResponse(
+            String accessToken,
+            String tokenType,
+            Instant expiresAt,
+            String refreshToken,
+            Instant refreshExpiresAt,
+            ManagerDto user) {
+    }
+
+    public record RefreshRequest(@NotBlank String refreshToken) {
     }
 
     public record ChangePasswordRequest(
