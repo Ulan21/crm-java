@@ -28,9 +28,16 @@ services:
   notification-service:
     <<: *defaults
     mem_limit: 512m
+  chat-service:
+    <<: *defaults
+    mem_limit: 512m
   gateway:
     <<: *defaults
     ports: !reset []             # снаружи — через фронтенд (nginx проксирует /api в gateway)
+    environment:
+      # браузер шлёт Origin с публичным адресом даже на запросы к своему же сайту:
+      # без него в списке gateway отвечает 403 «Invalid CORS request»
+      CORS_ORIGINS: ${PUBLIC_ORIGIN:-http://localhost:3000}
     mem_limit: 512m
   frontend:
     <<: *defaults

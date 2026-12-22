@@ -38,5 +38,16 @@ class ContractTest {
     void topicsByAggregate() {
         assertThat(Topics.forAggregate(OrderEvents.AGGREGATE)).isEqualTo(Topics.ORDERS);
         assertThat(Topics.forAggregate(LeadEvents.AGGREGATE)).isEqualTo(Topics.LEADS);
+        assertThat(Topics.forAggregate(ChatEvents.AGGREGATE)).isEqualTo(Topics.CHATS);
+    }
+
+    @Test
+    void chatUnansweredJsonShape() {
+        var e = new ChatEvents.ChatUnanswered(7L, 1307L, "SignTech основной (ИИ)", "Асель", "77011234567", 5L,
+                "Айдана", java.time.Instant.parse("2026-12-22T05:00:00Z"));
+
+        assertThat(json.writeValueAsString(e)).isEqualTo("""
+                {"chatId":7,"channelId":1307,"channelName":"SignTech основной (ИИ)","contactName":"Асель",\
+                "phone":"77011234567","managerId":5,"managerName":"Айдана","waitingSince":"2026-12-22T05:00:00Z"}""");
     }
 }

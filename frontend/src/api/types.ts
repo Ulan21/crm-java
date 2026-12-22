@@ -1,4 +1,4 @@
-export type Section = 'DASHBOARD' | 'ORDERS' | 'LEADS' | 'CLIENTS' | 'PRODUCTS' | 'MANAGERS' | 'TRASH'
+export type Section = 'DASHBOARD' | 'ORDERS' | 'LEADS' | 'CHATS' | 'CLIENTS' | 'PRODUCTS' | 'MANAGERS' | 'TRASH'
 export type OrderStatus = 'NEW' | 'PROCESSING' | 'AWAITING_PAYMENT' | 'ASSEMBLING' | 'SHIPPING' | 'DONE' | 'CANCELLED'
 export type LeadStatus = 'NEW' | 'IN_WORK' | 'CONVERTED' | 'REJECTED'
 export type Channel = 'SITE' | 'MOBILE_APP' | 'WHATSAPP' | 'INSTAGRAM' | 'PHONE' | 'MANUAL'
@@ -60,3 +60,20 @@ export interface Notification { id: number; eventId: string; eventType: string; 
 
 /** Ошибка API в формате RFC 9457. */
 export interface Problem { status: number; code?: string; detail?: string; fields?: Record<string, string> }
+
+// ---------- Чаты (chat-service) ----------
+export type MessageStatus = 'PENDING' | 'SENT' | 'DELIVERED' | 'READ' | 'FAILED'
+export interface Chat {
+  id: number; channelId: number; channelName: string; extChatId: string; group: boolean
+  phone?: string; contactName?: string; managerId?: number; managerName?: string; unread: number
+  lastMessage?: string; lastDirection?: 'IN' | 'OUT'; lastMessageAt?: string; lastInboundAt?: string
+  closed: boolean; waiting: boolean
+}
+export interface ChatMessage {
+  id: number; direction: 'IN' | 'OUT'; kind: 'text' | 'image' | 'video' | 'audio' | 'document'; text: string
+  mediaUrl?: string; fileName?: string; status?: MessageStatus; authorName?: string; error?: string; createdAt: string
+}
+export interface ChatChannel {
+  id: number; name: string; branchId?: number; autoAssign: boolean; active: boolean
+  managers: { managerId: number; managerName: string; inQueue: boolean }[]
+}

@@ -5,6 +5,7 @@ public enum Section {
     DASHBOARD,
     ORDERS,
     LEADS,
+    CHATS,
     CLIENTS,
     PRODUCTS,
     MANAGERS,

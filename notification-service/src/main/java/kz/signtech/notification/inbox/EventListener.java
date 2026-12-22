@@ -6,6 +6,7 @@ import java.text.DecimalFormatSymbols;
 import java.time.Instant;
 import java.util.Locale;
 import java.util.Optional;
+import kz.signtech.crm.events.ChatEvents.ChatUnanswered;
 import kz.signtech.crm.events.EventEnvelope;
 import kz.signtech.crm.events.LeadEvents.LeadCreated;
 import kz.signtech.crm.events.OrderEvents.OrderAssigned;
@@ -56,7 +57,7 @@ class EventListener {
         this.metrics = metrics;
     }
 
-    @KafkaListener(topics = {Topics.ORDERS, Topics.LEADS})
+    @KafkaListener(topics = {Topics.ORDERS, Topics.LEADS, Topics.CHATS})
     @Transactional
     public void on(String message) {
         EventEnvelope event = json.readValue(message, EventEnvelope.class);
@@ -103,6 +104,13 @@ class EventListener {
                         d.name() == null ? "без имени" : d.name(),
                         d.productName() == null ? "" : ", " + d.productName()));
             }
+            case "ChatUnanswered" -> {
+                var d = json.treeToValue(e.data(), ChatUnanswered.class);
+                String client = d.contactName() == null || d.contactName().isBlank()
+                        ? phone(d.phone()) : d.contactName() + " (" + phone(d.phone()) + ")";
+                yield Optional.of("Клиенту не ответили 10 минут: %s — %s, канал «%s»".formatted(client,
+                        d.managerName() == null ? "ответственный не назначен" : d.managerName(), d.channelName()));
+            }
             // незнакомое событие (CRM добавила новый тип) — не ошибка, просто не уведомляем
             default -> Optional.empty();
         };
@@ -110,6 +118,13 @@ class EventListener {
 
     private static String branch(String name) {
         return name == null ? "без филиала" : name;
+    }
+
+    private static String phone(String p) {
+        return p != null && p.length() == 11
+                ? "+%s %s %s-%s-%s".formatted(p.charAt(0), p.substring(1, 4), p.substring(4, 7), p.substring(7, 9),
+                        p.substring(9))
+                : (p == null ? "без номера" : p);
     }
 
     private static String money(BigDecimal value) {

@@ -11,6 +11,7 @@ COPY crm-events/pom.xml crm-events/
 COPY crm-service/pom.xml crm-service/
 COPY notification-service/pom.xml notification-service/
 COPY gateway/pom.xml gateway/
+COPY chat-service/pom.xml chat-service/
 RUN --mount=type=cache,target=/root/.m2 ./mvnw -B -q -pl ${SERVICE} -am dependency:go-offline || true
 COPY crm-events/src crm-events/src
 COPY ${SERVICE}/src ${SERVICE}/src

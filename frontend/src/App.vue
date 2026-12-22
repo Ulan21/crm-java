@@ -15,6 +15,7 @@ const nav: { to: string; label: string; section: Section; icon: string }[] = [
   { to: '/', label: 'Сводка', section: 'DASHBOARD', icon: 'M3 13h8V3H3zm10 8h8V11h-8zM3 21h8v-6H3zm10-18v6h8V3z' },
   { to: '/orders', label: 'Заказы', section: 'ORDERS', icon: 'M7 4h10l1 4H6zM5 8h14l-1 12H6z' },
   { to: '/leads', label: 'Заявки', section: 'LEADS', icon: 'M4 5h16v11H8l-4 4z' },
+  { to: '/chats', label: 'Чаты', section: 'CHATS', icon: 'M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z' },
   { to: '/clients', label: 'Клиенты', section: 'CLIENTS', icon: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-8 8a8 8 0 0 1 16 0z' },
   { to: '/products', label: 'Каталог', section: 'PRODUCTS', icon: 'M4 7l8-4 8 4v10l-8 4-8-4z' },
   { to: '/managers', label: 'Сотрудники', section: 'MANAGERS', icon: 'M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm8 0a3 3 0 1 0 0-6M2 20a7 7 0 0 1 14 0m2 0a6 6 0 0 0-3-5' },

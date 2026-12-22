@@ -32,7 +32,8 @@ import org.wiremock.spring.InjectWireMock;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @EnableWireMock({
     @ConfigureWireMock(name = "crm", baseUrlProperties = "CRM_URL"),
-    @ConfigureWireMock(name = "notifications", baseUrlProperties = "NOTIFICATION_URL")
+    @ConfigureWireMock(name = "notifications", baseUrlProperties = "NOTIFICATION_URL"),
+    @ConfigureWireMock(name = "chats", baseUrlProperties = "CHAT_URL")
 })
 class GatewayIT {
 
@@ -43,6 +44,9 @@ class GatewayIT {
 
     @InjectWireMock("notifications")
     WireMockServer notifications;
+
+    @InjectWireMock("chats")
+    WireMockServer chats;
 
     @LocalServerPort
     int port;
@@ -69,13 +73,34 @@ class GatewayIT {
     void stubs() {
         crm.stubFor(any(anyUrl()).willReturn(okJson("{\"from\":\"crm\"}")));
         notifications.stubFor(any(anyUrl()).willReturn(okJson("{\"from\":\"notifications\"}")));
+        chats.stubFor(any(anyUrl()).willReturn(okJson("{\"from\":\"chats\"}")));
     }
 
     @Test
     void routesByPath() throws Exception {
         assertThat(call("GET", "/api/orders?page=0", ip()).body()).contains("crm");
         assertThat(call("GET", "/api/notifications", ip()).body()).contains("notifications");
+        assertThat(call("GET", "/api/chats/channels", ip()).body()).contains("chats");
         crm.verify(getRequestedFor(urlEqualTo("/api/orders?page=0")));
+    }
+
+    /**
+     * Браузер шлёт Origin даже на запросы к своему же сайту (POST, fetch), а за nginx gateway видит
+     * другую схему и порт — и считает запрос кросс-доменным. Адрес фронта обязан быть в CORS_ORIGINS,
+     * иначе вход на сайте падает с 403 (так было на демо 22.12.2026).
+     */
+    @Test
+    void corsAllowsOnlyConfiguredOrigin() throws Exception {
+        assertThat(post("/api/auth/login", "http://localhost:5173").statusCode()).isEqualTo(200);
+        assertThat(post("/api/auth/login", "https://evil.example").statusCode()).isEqualTo(403);
+    }
+
+    private HttpResponse<String> post(String path, String origin) throws Exception {
+        return http.send(java.net.http.HttpRequest.newBuilder(java.net.URI.create("http://localhost:" + port + path))
+                .header("Origin", origin).header("Content-Type", "application/json")
+                .header("X-Forwarded-For", ip())
+                .POST(java.net.http.HttpRequest.BodyPublishers.ofString("{}")).build(),
+                HttpResponse.BodyHandlers.ofString());
     }
 
     @Test

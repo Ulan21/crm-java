@@ -14,6 +14,7 @@ export const router = createRouter({
     { path: '/orders', component: () => import('./views/OrdersView.vue'), meta: { section: 'ORDERS' } },
     { path: '/orders/:id', component: () => import('./views/OrderView.vue'), meta: { section: 'ORDERS' }, props: true },
     { path: '/leads', component: () => import('./views/LeadsView.vue'), meta: { section: 'LEADS' } },
+    { path: '/chats', component: () => import('./views/ChatsView.vue'), meta: { section: 'CHATS' } },
     { path: '/clients', component: () => import('./views/ClientsView.vue'), meta: { section: 'CLIENTS' } },
     { path: '/clients/:id', component: () => import('./views/ClientView.vue'), meta: { section: 'CLIENTS' }, props: true },
     { path: '/products', component: () => import('./views/ProductsView.vue'), meta: { section: 'PRODUCTS' } },

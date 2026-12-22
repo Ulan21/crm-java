@@ -1,0 +1,84 @@
+spring:
+  application:
+    name: chat-service
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/chats}
+    username: ${DB_USER:crm}
+    password: ${DB_PASSWORD:crm}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP:localhost:9092}
+    producer:
+      acks: all
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      properties:
+        enable.idempotence: true
+        delivery.timeout.ms: 10000
+        request.timeout.ms: 5000
+  jackson:
+    default-property-inclusion: non_null
+  mvc:
+    # ошибки — в формате RFC 9457 (application/problem+json), как в CRM
+    problemdetails:
+      enabled: true
+  threads:
+    virtual:
+      enabled: true
+
+server:
+  port: ${PORT:8083}
+  forward-headers-strategy: framework
+  shutdown: graceful
+
+management:
+  server:
+    port: ${MANAGEMENT_PORT:9083}
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+    tags:
+      application: ${spring.application.name}
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+chat:
+  # Тот же секрет, что у CRM: токены менеджеров проверяем сами, без похода в CRM
+  jwt-secret: ${JWT_SECRET:dev-only-secret-change-me-0123456789abcdef}
+  # Правила сессий — как в боевой CRM
+  session-hours: 24          # столько клиент молчит (без сб/вс) — новое обращение, чат раздаётся заново
+  reopen-keep: 6h            # написал в течение 6 ч после закрытия — чат остаётся за прежним менеджером
+  answer-sla: 10m            # не ответили клиенту 10 минут — уведомление
+  # Телефоны сотрудников: их чаты не идут в очередь и не дают уведомлений
+  employee-phones: ${EMPLOYEE_PHONES:}
+  chatapp:
+    base-url: ${CHATAPP_URL:https://api.chatapp.online/v1}
+    email: ${CHATAPP_EMAIL:}
+    password: ${CHATAPP_PASSWORD:}
+    app-id: ${CHATAPP_APP_ID:}
+    license-id: ${CHATAPP_LICENSE_ID:dev-license}
+    messenger: grWhatsApp
+    # секрет в пути вебхука: /api/chats/webhook/chatapp/{secret}
+    webhook-secret: ${CHATAPP_SECRET:dev-chatapp-secret}
+    # линия ChatApp = канал CRM
+    channel-id: ${CHATAPP_CHANNEL_ID:1307}
+  outbound:
+    poll-interval: 1s
+    batch-size: 20
+    max-attempts: 5
+  outbox:
+    poll-interval: 1s

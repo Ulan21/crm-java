@@ -35,6 +35,11 @@ class KafkaConsumerConfig {
         return TopicBuilder.name(Topics.LEADS + Topics.DLT_SUFFIX).partitions(3).replicas(1).build();
     }
 
+    @Bean
+    NewTopic chatEventsDlt() {
+        return TopicBuilder.name(Topics.CHATS + Topics.DLT_SUFFIX).partitions(3).replicas(1).build();
+    }
+
     /**
      * Ошибка обработки: повторяем с растущей паузой, затем — в DLT, чтобы одно «ядовитое» сообщение
      * не блокировало партицию. Битый JSON и 4xx от Telegram повторять бессмысленно — сразу в DLT.

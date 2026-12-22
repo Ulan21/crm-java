@@ -26,6 +26,19 @@ spring:
                     redis-rate-limiter.replenishRate: 20
                     redis-rate-limiter.burstCapacity: 40
 
+            # Чаты: вебхук ChatApp и рабочее место менеджера. Лимит выше — список и переписка
+            # опрашиваются каждые несколько секунд, а вебхук приходит пачками
+            - id: chats
+              uri: ${CHAT_URL:http://localhost:8083}
+              predicates:
+                - Path=/api/chats/**
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    key-resolver: "#{@ipKeyResolver}"
+                    redis-rate-limiter.replenishRate: 50
+                    redis-rate-limiter.burstCapacity: 150
+
             # Вход — отдельный строгий лимит: подбор паролей упирается в 429 ещё до CRM
             - id: auth-login
               uri: ${CRM_URL:http://localhost:8081}
@@ -54,7 +67,7 @@ spring:
             cors-configurations:
               "[/api/**]":
                 allowed-origins: ${CORS_ORIGINS:http://localhost:5173}
-                allowed-methods: GET,POST,PUT,DELETE,OPTIONS
+                allowed-methods: GET,POST,PUT,PATCH,DELETE,OPTIONS
                 allowed-headers: "*"
                 exposed-headers: X-Request-Id,Retry-After
 

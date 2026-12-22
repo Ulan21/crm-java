@@ -19,7 +19,7 @@ class AuthIT extends IntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.tokenType").value("Bearer"))
                 .andExpect(jsonPath("$.user.roleCode").value("ADMIN"))
-                .andExpect(jsonPath("$.user.sections.length()").value(7));
+                .andExpect(jsonPath("$.user.sections.length()").value(8));
     }
 
     @Test

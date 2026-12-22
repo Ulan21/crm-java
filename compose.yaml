@@ -102,6 +102,28 @@ services:
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
       TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
 
+  chat-service:
+    build:
+      context: .
+      args:
+        SERVICE: chat-service
+    depends_on:
+      db: {condition: service_healthy}
+      kafka: {condition: service_healthy}
+    environment:
+      PORT: 8080
+      DB_URL: jdbc:postgresql://db:5432/chats
+      DB_PASSWORD: ${DB_PASSWORD:-crm}
+      JWT_SECRET: ${JWT_SECRET:-local-dev-secret-change-me-0123456789abcdef}
+      KAFKA_BOOTSTRAP: kafka:29092
+      # пусто — ответы пишутся в лог, в ChatApp ничего не уходит
+      CHATAPP_EMAIL: ${CHATAPP_EMAIL:-}
+      CHATAPP_PASSWORD: ${CHATAPP_PASSWORD:-}
+      CHATAPP_APP_ID: ${CHATAPP_APP_ID:-}
+      CHATAPP_LICENSE_ID: ${CHATAPP_LICENSE_ID:-dev-license}
+      CHATAPP_SECRET: ${CHATAPP_SECRET:-dev-chatapp-secret}
+      EMPLOYEE_PHONES: ${EMPLOYEE_PHONES:-}
+
   gateway:
     build:
       context: .
@@ -111,10 +133,12 @@ services:
       redis: {condition: service_healthy}
       crm-service: {condition: service_started}
       notification-service: {condition: service_started}
+      chat-service: {condition: service_started}
     environment:
       PORT: 8080
       CRM_URL: http://crm-service:8080
       NOTIFICATION_URL: http://notification-service:8080
+      CHAT_URL: http://chat-service:8080
       REDIS_HOST: redis
     ports:
       - "8080:8080"

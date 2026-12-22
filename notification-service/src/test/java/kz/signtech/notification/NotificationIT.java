@@ -249,6 +249,18 @@ class NotificationIT {
     }
 
     @Test
+    void unansweredChatGoesToTelegram() throws Exception {
+        String name = "Асель " + number();
+        send(Topics.CHATS, uuid(), "ChatUnanswered", """
+                {"chatId":3,"channelId":1307,"channelName":"SignTech основной (ИИ)","contactName":"%s",
+                 "phone":"77011234567","managerId":11,"managerName":"Айдана","waitingSince":"2026-12-22T05:00:00Z"}"""
+                .formatted(name));
+
+        await().atMost(Duration.ofSeconds(20)).until(() -> sentTexts().contains(
+                "Клиенту не ответили 10 минут: " + name + " (+7 701 123-45-67) — Айдана, канал «SignTech основной (ИИ)»"));
+    }
+
+    @Test
     void historyApiNeedsAdminToken() throws Exception {
         mvc.perform(MockMvcRequestBuilders.get("/api/notifications")).andExpect(status().isUnauthorized());
         mvc.perform(MockMvcRequestBuilders.get("/api/notifications").header("Authorization", "Bearer " + jwt("SECTION_ORDERS")))
