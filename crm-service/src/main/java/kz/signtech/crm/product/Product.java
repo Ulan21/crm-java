@@ -108,6 +108,12 @@ public class Product extends BaseEntity {
         return was;
     }
 
+    public boolean activate() {
+        boolean was = active;
+        active = true;
+        return !was;
+    }
+
     public void stock(BigDecimal qty, Instant at) {
         this.stockQty = qty;
         this.stockAt = at;

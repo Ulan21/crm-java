@@ -23,11 +23,14 @@ import org.springframework.web.client.RestClientException;
 public class IntegrationController {
 
     private final OneCSync onec;
+    private final kz.signtech.integration.onec.CatalogExclusions exclusions;
     private final ObjectProvider<SiteSync> site;
     private final SyncRuns runs;
 
-    public IntegrationController(OneCSync onec, ObjectProvider<SiteSync> site, SyncRuns runs) {
+    public IntegrationController(OneCSync onec, kz.signtech.integration.onec.CatalogExclusions exclusions,
+            ObjectProvider<SiteSync> site, SyncRuns runs) {
         this.onec = onec;
+        this.exclusions = exclusions;
         this.site = site;
         this.runs = runs;
     }
@@ -45,6 +48,18 @@ public class IntegrationController {
     @PostMapping("/1c/stock/sync")
     public Map<String, Object> stock() {
         return onec.syncStock("MANUAL");
+    }
+
+    /** Убрать позиции 1С из каталога или вернуть (как «Убрать из прайса» в боевой CRM). */
+    @PostMapping("/1c/exclude")
+    public Map<String, Object> exclude(@RequestBody ExcludeRequest body,
+            @org.springframework.security.core.annotation.AuthenticationPrincipal org.springframework.security.oauth2.jwt.Jwt jwt) {
+        int n = exclusions.set(body.guids() == null ? List.of() : body.guids(), body.excluded() == null || body.excluded(),
+                Long.valueOf(jwt.getSubject()));
+        return Map.of("changed", n);
+    }
+
+    public record ExcludeRequest(List<String> guids, Boolean excluded) {
     }
 
     @PostMapping("/site/reconcile")

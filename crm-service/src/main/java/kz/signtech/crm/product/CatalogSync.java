@@ -65,6 +65,19 @@ public class CatalogSync {
         return new Result(created, updated, deactivated, unchanged);
     }
 
+    /** Позиции, убранные менеджером из каталога (или возвращённые). Цену и название не трогаем. */
+    @Transactional
+    public int setExcluded(List<String> externalIds, boolean excluded) {
+        int n = 0;
+        for (String id : externalIds) {
+            var p = products.findByExternalId(id).orElse(null);
+            if (p != null && (excluded ? p.deactivate() : p.activate())) {
+                n++;
+            }
+        }
+        return n;
+    }
+
     /** Остатки — тоже снимок: товара 1С нет в остатках — значит, его нет в наличии (0). */
     @Transactional
     public int applyStock(Map<String, BigDecimal> quantities, Instant at) {

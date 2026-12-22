@@ -46,6 +46,12 @@ public class CrmClient {
                 .retrieve().body(JsonNode.class);
     }
 
+    public void putExcluded(List<String> guids, boolean excluded) {
+        http.put().uri("/internal/catalog/excluded").header("X-Internal-Token", props.crm().internalToken())
+                .contentType(MediaType.APPLICATION_JSON).body(Map.of("externalIds", guids, "excluded", excluded))
+                .retrieve().toBodilessEntity();
+    }
+
     /** @return ответ CRM: {id, created} — created=false, если заказ уже был (повтор). */
     public JsonNode postSiteOrder(Map<String, Object> order) {
         return http.post().uri("/api/integration/site/orders").header("X-Webhook-Secret", props.webhookSecret())

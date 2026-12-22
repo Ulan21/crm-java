@@ -70,6 +70,19 @@ class CatalogSyncIT extends IntegrationTest {
                 .isEqualByComparingTo("0");
     }
 
+    @Test
+    void excludedProductIsTakenOffSaleAndBack() throws Exception {
+        snapshot("""
+                {"items":[{"externalId":"%s","name":"Акрил","price":22000}]}""".formatted(ACRYL));
+
+        internal("/internal/catalog/excluded", "{\"externalIds\":[\"%s\"],\"excluded\":true}".formatted(ACRYL))
+                .andExpect(jsonPath("$.changed").value(1));
+        assertThat(jdbc.queryForObject("SELECT active FROM products WHERE external_id = ?", Boolean.class, ACRYL)).isFalse();
+
+        internal("/internal/catalog/excluded", "{\"externalIds\":[\"%s\"],\"excluded\":false}".formatted(ACRYL));
+        assertThat(jdbc.queryForObject("SELECT active FROM products WHERE external_id = ?", Boolean.class, ACRYL)).isTrue();
+    }
+
     private String skuOf(String guid) {
         return jdbc.queryForObject("SELECT sku FROM products WHERE external_id = ?", String.class, guid);
     }

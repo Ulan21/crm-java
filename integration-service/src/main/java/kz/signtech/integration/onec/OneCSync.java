@@ -29,13 +29,15 @@ public class OneCSync {
     private static final ZoneId ALMATY = ZoneId.of("Asia/Almaty");
 
     private final OneCCatalog catalog;
+    private final CatalogExclusions exclusions;
     private final OneCStock stock;
     private final CrmClient crm;
     private final SyncRuns runs;
     private final Clock clock;
 
-    OneCSync(OneCCatalog catalog, OneCStock stock, CrmClient crm, SyncRuns runs, Clock clock) {
+    OneCSync(OneCCatalog catalog, CatalogExclusions exclusions, OneCStock stock, CrmClient crm, SyncRuns runs, Clock clock) {
         this.catalog = catalog;
+        this.exclusions = exclusions;
         this.stock = stock;
         this.crm = crm;
         this.runs = runs;
@@ -44,11 +46,15 @@ public class OneCSync {
 
     public Map<String, Object> syncCatalog(String trigger) {
         return runs.run("ONEC_CATALOG", trigger, () -> {
-            var items = catalog.load().stream()
+            var all = catalog.load();
+            var excluded = exclusions.all();
+            // исключённые менеджерами в снимок не идут — CRM держит их снятыми с продажи
+            var items = all.stream().filter(i -> !excluded.contains(i.externalId().toLowerCase()))
                     .map(i -> new CatalogItem(i.externalId(), i.sku(), i.name(), i.group(), i.price())).toList();
             JsonNode res = crm.putCatalog(items);
             Map<String, Object> stats = new LinkedHashMap<>();
-            stats.put("from1c", items.size());
+            stats.put("from1c", all.size());
+            stats.put("excluded", all.size() - items.size());
             res.properties().forEach(e -> stats.put(e.getKey(), e.getValue().asInt()));
             return stats;
         });

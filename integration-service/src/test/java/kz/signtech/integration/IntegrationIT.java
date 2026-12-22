@@ -122,7 +122,7 @@ class IntegrationIT {
 
     @BeforeEach
     void setUp() throws Exception {
-        jdbc.execute("TRUNCATE sync_runs");
+        jdbc.execute("TRUNCATE sync_runs, catalog_excluded");
         jdbc.update("UPDATE site_cursor SET last_id = 0");
         try (var st = bitrixKeepAlive.createStatement()) {
             for (String t : List.of("b_sale_order", "b_sale_order_props_value", "b_user", "b_sale_order_payment",
@@ -135,6 +135,7 @@ class IntegrationIT {
         crm.stubFor(put("/internal/catalog/products")
                 .willReturn(okJson("{\"created\":2,\"updated\":0,\"deactivated\":0,\"unchanged\":0}")));
         crm.stubFor(put("/internal/catalog/stock").willReturn(okJson("{\"products\":2}")));
+        crm.stubFor(put("/internal/catalog/excluded").willReturn(okJson("{\"changed\":1}")));
         crm.stubFor(post("/api/integration/site/orders").willReturn(okJson("{\"id\":1,\"created\":true}")));
         crm.stubFor(post("/api/integration/site/leads").willReturn(okJson("{\"id\":1,\"created\":true}")));
     }
@@ -182,6 +183,32 @@ class IntegrationIT {
         onec.verify(getRequestedFor(urlPathMatching("/Catalog_.*")).withQueryParam("$orderby", equalTo("Ref_Key"))
                 .withHeader("Authorization", equalTo("Basic b2RhdGEudXNlcjpzZWNyZXQ=")));
         assertThat(lastRun()).containsEntry("kind", "ONEC_CATALOG").containsEntry("status", "OK");
+    }
+
+    /** «Убрать из каталога»: сразу в CRM, и при следующем обмене позиция в снимок не попадает. */
+    @Test
+    void excludedItemStaysOutOfCatalog() throws Exception {
+        String head = jwt(List.of("SECTION_PRODUCTS", "ROLE_HEAD"));
+        mvc.perform(MockMvcRequestBuilders.post("/api/exchange/1c/exclude").header("Authorization", "Bearer " + head)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"guids\":[\"" + NEON.toUpperCase() + "\"]}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.changed").value(1));
+        crm.verify(putRequestedFor(urlEqualTo("/internal/catalog/excluded"))
+                .withRequestBody(matchingJsonPath("$.externalIds[0]", equalTo(NEON)))
+                .withRequestBody(matchingJsonPath("$.excluded", equalTo("true"))));
+
+        onec.stubFor(get(urlPathMatching("/Catalog_.*")).willReturn(okJson("""
+                {"value":[{"Ref_Key":"%s","Description":"Акрил","IsFolder":false},{"Ref_Key":"%s","Description":"Неон","IsFolder":false}]}"""
+                .formatted(ACRYL, NEON))));
+        onec.stubFor(get(urlPathMatching("/InformationRegister_.*")).willReturn(okJson("""
+                {"value":[{"Recorder":"d","RecordSet":[
+                  {"Period":"2026-12-01T00:00:00","Номенклатура_Key":"%s","ТипЦен_Key":"%s","Цена":1},
+                  {"Period":"2026-12-01T00:00:00","Номенклатура_Key":"%s","ТипЦен_Key":"%s","Цена":2}]}]}"""
+                .formatted(ACRYL, RETAIL, NEON, RETAIL))));
+
+        admin(MockMvcRequestBuilders.post("/api/exchange/1c/catalog/sync"))
+                .andExpect(jsonPath("$.from1c").value(2)).andExpect(jsonPath("$.excluded").value(1));
+        String body = crm.findAll(putRequestedFor(urlEqualTo("/internal/catalog/products"))).getFirst().getBodyAsString();
+        assertThat(JsonPath.<List<String>>read(body, "$.items[*].externalId")).containsExactly(ACRYL);
     }
 
     @Test

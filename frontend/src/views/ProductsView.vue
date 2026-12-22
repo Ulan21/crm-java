@@ -50,6 +50,13 @@ const stats = (r: SyncRun) => {
   const names: Record<string, string> = { from1c: 'из 1С', created: 'новых', updated: 'изменено', deactivated: 'снято', unchanged: 'без изменений', inStock: 'в наличии', rowsRead: 'строк', crmProducts: 'товаров' }
   return Object.entries(s).filter(([k]) => names[k]).map(([k, v]) => `${names[k]} ${v}`).join(', ')
 }
+async function exclude(p: Product, excluded: boolean) {
+  try {
+    await http.post('/api/exchange/1c/exclude', { guids: [p.externalId], excluded })
+    toast.show(excluded ? 'Убрано из каталога' : 'Возвращено в каталог')
+    await load()
+  } catch (e) { toast.error(e) }
+}
 const stockLabel = (p: Product) => (p.stock == null ? '—' : Number(p.stock) > 0 ? `${Number(p.stock)} ${p.unit}` : 'нет')
 
 let timer: number | undefined
@@ -91,7 +98,11 @@ onMounted(() => { load(); if (auth.can('PRODUCTS')) loadRuns() })
         <td class="muted">{{ p.groupName ?? '—' }}</td>
         <td><b>{{ fmtMoney(p.price) }}</b></td>
         <td :class="{ muted: !p.stock }" :title="p.stockAt ? 'на ' + fmtDate(p.stockAt) : ''">{{ stockLabel(p) }}</td>
-        <td><button v-if="auth.isHead && !p.externalId" class="small" @click="editing = { ...p }">Изменить</button></td>
+        <td>
+          <button v-if="auth.isHead && !p.externalId" class="small" @click="editing = { ...p }">Изменить</button>
+          <button v-if="auth.isHead && p.externalId" class="small" :title="p.active ? 'Не показывать в каталоге (в 1С позиция остаётся)' : ''"
+            @click="exclude(p, p.active)">{{ p.active ? 'Убрать' : 'Вернуть' }}</button>
+        </td>
       </tr>
     </table>
     <div v-if="!data.items.length" class="empty">Товаров нет</div>

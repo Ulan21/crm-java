@@ -63,6 +63,7 @@ class SecurityConfig {
                 .authorizeHttpRequests(a -> a
                         .requestMatchers("/actuator/**").permitAll()
                         .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/exchange/runs").hasAuthority("SECTION_PRODUCTS")
+                        .requestMatchers("/api/exchange/1c/exclude").hasAnyAuthority("ROLE_ADMIN", "ROLE_HEAD")
                         .requestMatchers("/api/exchange/**").hasAuthority("ROLE_ADMIN")
                         .anyRequest().denyAll())
                 .oauth2ResourceServer(o -> o.jwt(j -> j.jwtAuthenticationConverter(converter)))

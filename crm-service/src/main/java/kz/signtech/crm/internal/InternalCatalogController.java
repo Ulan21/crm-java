@@ -40,6 +40,14 @@ public class InternalCatalogController {
         return Map.of("products", sync.applyStock(body.quantities(), body.at() == null ? Instant.now() : body.at()));
     }
 
+    @PutMapping("/excluded")
+    public Map<String, Integer> excluded(@Valid @RequestBody Excluded body) {
+        return Map.of("changed", sync.setExcluded(body.externalIds(), body.excluded()));
+    }
+
+    public record Excluded(@NotNull List<String> externalIds, boolean excluded) {
+    }
+
     public record CatalogSnapshot(@NotNull List<@Valid CatalogItem> items) {
     }
 
