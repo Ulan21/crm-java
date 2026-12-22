@@ -57,7 +57,8 @@ async function logout() {
     </aside>
     <main>
       <button class="burger small" @click="menuOpen = !menuOpen">☰ Меню</button>
-      <router-view :key="route.fullPath" />
+      <!-- ключ по пути без ?query: смена параметров (выбранный чат) не пересоздаёт страницу -->
+      <router-view :key="route.path" />
     </main>
   </div>
   <Toasts />

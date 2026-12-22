@@ -100,6 +100,8 @@ async function close(silent: boolean) {
   } catch (e) { toast.error(e) }
 }
 
+const mediaLabel = (m: ChatMessage) =>
+  m.kind === 'image' ? '📷 Фото' : m.kind === 'video' ? '🎥 Видео' : m.kind === 'audio' ? '🎤 Голосовое' : '📎 ' + (m.fileName || 'Файл')
 const statusIcon: Record<string, string> = { PENDING: '🕓', SENT: '✓', DELIVERED: '✓✓', READ: '✓✓', FAILED: '⚠' }
 const title = (c: Chat) => c.contactName || (c.phone ? fmtPhone(c.phone) : c.extChatId)
 
@@ -214,6 +216,7 @@ onUnmounted(() => clearInterval(timer))
           <a v-if="m.mediaUrl" :href="m.mediaUrl" target="_blank" rel="noopener" class="media">
             {{ m.kind === 'image' ? '📷 Фото' : m.kind === 'video' ? '🎥 Видео' : m.kind === 'audio' ? '🎤 Голосовое' : '📎 ' + (m.fileName || 'Файл') }}
           </a>
+          <div v-else-if="m.kind !== 'text'" class="media-label">{{ mediaLabel(m) }}</div>
           <div v-if="m.text" class="text">{{ m.text }}</div>
           <div class="meta">
             {{ fmtDate(m.createdAt) }}
@@ -281,6 +284,7 @@ aside { border-right: 1px solid var(--border); display: flex; flex-direction: co
 .bubble .meta .read { color: var(--info); }
 .bubble .meta .failed { color: var(--brand); }
 .media { color: var(--info); }
+.media-label { color: var(--muted); }
 .dialog footer { padding: 12px 16px; border-top: 1px solid var(--border); }
 .dialog footer textarea { flex: 1; resize: none; }
 @media (max-width: 900px) { .chats { grid-template-columns: 1fr; height: auto; } aside { max-height: 320px; } }
