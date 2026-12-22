@@ -35,6 +35,8 @@ public final class SitePayloads {
     public record SiteOrderItem(
             /** Артикул: если есть в каталоге — позиция связывается с товаром. */
             String sku,
+            /** GUID номенклатуры 1С (XML_ID товара на сайте) — точнее артикула, проверяется первым. */
+            String externalId,
             @NotBlank String name,
             @NotNull @DecimalMin("0.00") BigDecimal price,
             @NotNull @DecimalMin("0.001") BigDecimal quantity) {

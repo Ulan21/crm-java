@@ -46,14 +46,19 @@ class SiteOrderImporter {
         Branch branch = p.branchCode() == null ? null : branches.findByCode(p.branchCode()).orElse(null);
         Client client = clients.findOrCreate(p.customerName(), p.phone(), p.email(), p.city(), branch);
         List<ItemRequest> items = p.items().stream()
-                .map(i -> new ItemRequest(
-                        i.sku() == null ? null : products.findBySkuIgnoreCase(i.sku()).map(pr -> pr.getId()).orElse(null),
-                        i.name(), i.price(), i.quantity()))
+                .map(i -> new ItemRequest(productId(i), i.name(), i.price(), i.quantity()))
                 .toList();
         SalesChannel source = p.source() == null ? SalesChannel.SITE : p.source();
         Order order = orderService.createInternal(new NewOrder(client, branch, source, p.deliveryType(), p.address(),
                 p.comment(), items, null, p.externalId()), null);
         return new Accepted(order.getId(), true);
+    }
+
+    private Long productId(SitePayloads.SiteOrderItem i) {
+        Optional<Long> byGuid = i.externalId() == null ? Optional.empty()
+                : products.findByExternalId(i.externalId()).map(pr -> pr.getId());
+        return byGuid.or(() -> i.sku() == null ? Optional.empty()
+                : products.findBySkuIgnoreCase(i.sku()).map(pr -> pr.getId())).orElse(null);
     }
 
     @Transactional(readOnly = true)

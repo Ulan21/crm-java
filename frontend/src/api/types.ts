@@ -40,7 +40,14 @@ export interface Client {
   branchId?: number; branchName?: string; note?: string; createdAt: string; version: number
 }
 export interface ClientCard { client: Client; ordersCount: number; doneTotal: number; lastOrderAt?: string }
-export interface Product { id: number; sku: string; name: string; price: number; unit: string; active: boolean; version: number }
+export interface Product {
+  id: number; sku: string; name: string; price: number; unit: string; active: boolean; version: number
+  externalId?: string; groupName?: string; stock?: number; stockAt?: string
+}
+export interface SyncRun {
+  id: number; kind: 'ONEC_CATALOG' | 'ONEC_STOCK' | 'SITE_RECONCILE'; trigger: string; startedAt: string
+  finishedAt?: string; status: 'RUNNING' | 'OK' | 'FAILED'; stats?: string; error?: string
+}
 
 export interface Comment { id: number; authorId: number; authorName: string; text: string; createdAt: string }
 export interface HistoryEntry { id: number; actorId?: number; action: string; details?: string; createdAt: string }

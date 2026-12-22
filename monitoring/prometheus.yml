@@ -15,6 +15,10 @@ scrape_configs:
     metrics_path: /actuator/prometheus
     static_configs:
       - targets: ["chat-service:9083"]
+  - job_name: integration-service
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["integration-service:9084"]
   - job_name: gateway
     metrics_path: /actuator/prometheus
     static_configs:

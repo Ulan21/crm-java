@@ -6,17 +6,20 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
+import java.time.Instant;
 
 public final class ProductDtos {
 
     private ProductDtos() {
     }
 
-    public record ProductDto(Long id, String sku, String name, BigDecimal price, String unit, boolean active, long version) {
+    /** externalId — GUID номенклатуры 1С; stock — остаток по складам Алматы (null — неизвестен). */
+    public record ProductDto(Long id, String sku, String name, BigDecimal price, String unit, boolean active, long version,
+            String externalId, String groupName, BigDecimal stock, Instant stockAt) {
 
         static ProductDto of(Product p) {
             return new ProductDto(p.getId(), p.getSku(), p.getName(), p.getPrice(), p.getUnit(), p.isActive(),
-                    p.getVersion());
+                    p.getVersion(), p.getExternalId(), p.getGroupName(), p.getStockQty(), p.getStockAt());
         }
     }
 

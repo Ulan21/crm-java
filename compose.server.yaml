@@ -31,6 +31,9 @@ services:
   chat-service:
     <<: *defaults
     mem_limit: 512m
+  integration-service:
+    <<: *defaults
+    mem_limit: 512m
   gateway:
     <<: *defaults
     ports: !reset []             # снаружи — через фронтенд (nginx проксирует /api в gateway)

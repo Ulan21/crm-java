@@ -124,6 +124,35 @@ services:
       CHATAPP_SECRET: ${CHATAPP_SECRET:-dev-chatapp-secret}
       EMPLOYEE_PHONES: ${EMPLOYEE_PHONES:-}
 
+  integration-service:
+    build:
+      context: .
+      args:
+        SERVICE: integration-service
+    depends_on:
+      db: {condition: service_healthy}
+      crm-service: {condition: service_started}
+    environment:
+      PORT: 8080
+      DB_URL: jdbc:postgresql://db:5432/integration
+      DB_PASSWORD: ${DB_PASSWORD:-crm}
+      JWT_SECRET: ${JWT_SECRET:-local-dev-secret-change-me-0123456789abcdef}
+      WEBHOOK_SECRET: ${WEBHOOK_SECRET:-dev-webhook-secret}
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:-dev-internal-token}
+      CRM_URL: http://crm-service:8080
+      # 1С (OData): без учётки обмен не запускается; расписание по умолчанию выключено
+      ONEC_ODATA_URL: ${ONEC_ODATA_URL:-https://dhc.kz/tech2/odata/standard.odata}
+      ONEC_ODATA_USER: ${ONEC_ODATA_USER:-}
+      ONEC_ODATA_PASSWORD: ${ONEC_ODATA_PASSWORD:-}
+      ONEC_CATALOG_CRON: ${ONEC_CATALOG_CRON:--}
+      ONEC_STOCK_CRON: ${ONEC_STOCK_CRON:--}
+      # сайт на Битриксе: база только на чтение
+      BITRIX_ENABLED: ${BITRIX_ENABLED:-false}
+      BITRIX_DB_URL: ${BITRIX_DB_URL:-}
+      BITRIX_DB_USER: ${BITRIX_DB_USER:-}
+      BITRIX_DB_PASSWORD: ${BITRIX_DB_PASSWORD:-}
+      BITRIX_RECONCILE_CRON: ${BITRIX_RECONCILE_CRON:--}
+
   gateway:
     build:
       context: .
@@ -134,11 +163,13 @@ services:
       crm-service: {condition: service_started}
       notification-service: {condition: service_started}
       chat-service: {condition: service_started}
+      integration-service: {condition: service_started}
     environment:
       PORT: 8080
       CRM_URL: http://crm-service:8080
       NOTIFICATION_URL: http://notification-service:8080
       CHAT_URL: http://chat-service:8080
+      INTEGRATION_URL: http://integration-service:8080
       REDIS_HOST: redis
     ports:
       - "8080:8080"

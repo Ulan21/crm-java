@@ -1,0 +1,74 @@
+spring:
+  application:
+    name: integration-service
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/integration}
+    username: ${DB_USER:crm}
+    password: ${DB_PASSWORD:crm}
+  jackson:
+    default-property-inclusion: non_null
+  mvc:
+    problemdetails:
+      enabled: true
+  threads:
+    virtual:
+      enabled: true
+
+server:
+  port: ${PORT:8084}
+  shutdown: graceful
+
+management:
+  server:
+    port: ${MANAGEMENT_PORT:9084}
+  metrics:
+    tags:
+      application: ${spring.application.name}
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+integration:
+  jwt-secret: ${JWT_SECRET:dev-only-secret-change-me-0123456789abcdef}
+  # тот же секрет, что у вебхуков CRM: им же сайт подписывает «подтяни заказ N»
+  webhook-secret: ${WEBHOOK_SECRET:dev-webhook-secret}
+  crm:
+    base-url: ${CRM_URL:http://localhost:8081}
+    internal-token: ${INTERNAL_TOKEN:dev-internal-token}
+  onec:
+    # серая база головного офиса (Алматы), Бухгалтерия для Казахстана 3.0
+    url: ${ONEC_ODATA_URL:https://dhc.kz/tech2/odata/standard.odata}
+    user: ${ONEC_ODATA_USER:}
+    password: ${ONEC_ODATA_PASSWORD:}
+    # тип цен «Розничная»
+    price-type: d017b64f-6b41-11e5-82bc-acb57df7ceec
+    # счёт 1330 «Товары» в бухрегистре «Типовой»
+    stock-account: 35607e12-6190-11eb-948e-000c2901b98a
+    # склады Алматы: Братская 33/1 и Промбаза
+    warehouses:
+      - 0fa367e1-6935-11e5-82ba-acb57df7ceec
+      - 9f6817c0-e428-11e9-812c-005056011c44
+    # Расписание. «-» — выключено: обмен запускается вручную (POST /api/exchange/1c/…/sync).
+    # В CRM каталог обновляется раз в сутки, остатки — раз в 10 минут.
+    catalog-cron: ${ONEC_CATALOG_CRON:-}
+    stock-cron: ${ONEC_STOCK_CRON:-}
+  bitrix:
+    # база сайта signtech.kz (sitemanager), пользователь только на чтение
+    enabled: ${BITRIX_ENABLED:false}
+    url: ${BITRIX_DB_URL:jdbc:mysql://localhost:3306/sitemanager}
+    user: ${BITRIX_DB_USER:orders_app}
+    password: ${BITRIX_DB_PASSWORD:}
+    # сайты Битрикса (LID) → филиалы CRM
+    sites:
+      as: ALA
+      aa: AST
+      sh: SHY
+      aq: KZO
+    # веб-формы заявок; пусто — все формы
+    form-ids: ${BITRIX_FORM_IDS:}
+    reconcile-cron: ${BITRIX_RECONCILE_CRON:-}

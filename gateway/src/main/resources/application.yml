@@ -39,6 +39,18 @@ spring:
                     redis-rate-limiter.replenishRate: 50
                     redis-rate-limiter.burstCapacity: 150
 
+            # Обмен с 1С и сайтом: вебхук сайта, ручной запуск обмена, журнал
+            - id: exchange
+              uri: ${INTEGRATION_URL:http://localhost:8084}
+              predicates:
+                - Path=/api/exchange/**
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    key-resolver: "#{@ipKeyResolver}"
+                    redis-rate-limiter.replenishRate: 20
+                    redis-rate-limiter.burstCapacity: 40
+
             # Вход — отдельный строгий лимит: подбор паролей упирается в 429 ещё до CRM
             - id: auth-login
               uri: ${CRM_URL:http://localhost:8081}

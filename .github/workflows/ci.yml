@@ -63,6 +63,7 @@ jobs:
           - { service: crm-service, context: . }
           - { service: notification-service, context: . }
           - { service: chat-service, context: . }
+          - { service: integration-service, context: . }
           - { service: gateway, context: . }
           - { service: frontend, context: frontend }
     steps:

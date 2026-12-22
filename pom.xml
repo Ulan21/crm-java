@@ -23,6 +23,7 @@
         <module>crm-service</module>
         <module>notification-service</module>
         <module>chat-service</module>
+        <module>integration-service</module>
         <module>gateway</module>
     </modules>
 
