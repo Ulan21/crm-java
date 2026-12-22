@@ -7,6 +7,17 @@
 
 ![CI](https://github.com/Ulan21/crm-java/actions/workflows/ci.yml/badge.svg)
 
+## Демо
+
+**https://ulan-crm-91-147-91-217.sslip.io** — вход `demo` / `demo2026` (менеджер филиала Алматы).
+Мониторинг: [/grafana](https://ulan-crm-91-147-91-217.sslip.io/grafana) — дашборды «CRM — продажи» и «CRM — сервисы».
+
+Что в демо настоящее: каталог из 1С — номенклатура, розничные цены и остатки складов (2 600 позиций, 107 убраны
+из каталога, как в рабочем прайсе); правила и тексты чатов; 80 реальных диалогов WhatsApp в обезличенном виде.
+Заказы и заявки повторяют реальную картину за 90 дней (число, статусы, средний чек, способы доставки, часы),
+но клиенты и сотрудники вымышленные: персональные данные из рабочей системы в демо не попадают.
+
+
 ![Java](https://img.shields.io/badge/Java-25-orange) ![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.2-green)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-18-blue) ![Kafka](https://img.shields.io/badge/Kafka-4.4-black)
 ![Redis](https://img.shields.io/badge/Redis-8-red)

@@ -41,8 +41,8 @@ integration:
     base-url: ${CRM_URL:http://localhost:8081}
     internal-token: ${INTERNAL_TOKEN:dev-internal-token}
   onec:
-    # серая база головного офиса (Алматы), Бухгалтерия для Казахстана 3.0
-    url: ${ONEC_ODATA_URL:https://dhc.kz/tech2/odata/standard.odata}
+    # база головного офиса (Алматы), Бухгалтерия для Казахстана 3.0: https://<сервер>/<база>/odata/standard.odata
+    url: ${ONEC_ODATA_URL:}
     user: ${ONEC_ODATA_USER:}
     password: ${ONEC_ODATA_PASSWORD:}
     # тип цен «Розничная»
@@ -61,7 +61,7 @@ integration:
     # база сайта signtech.kz (sitemanager), пользователь только на чтение
     enabled: ${BITRIX_ENABLED:false}
     url: ${BITRIX_DB_URL:jdbc:mysql://localhost:3306/sitemanager}
-    user: ${BITRIX_DB_USER:orders_app}
+    user: ${BITRIX_DB_USER:}
     password: ${BITRIX_DB_PASSWORD:}
     # сайты Битрикса (LID) → филиалы CRM
     sites:

@@ -73,7 +73,7 @@ import org.wiremock.spring.InjectWireMock;
 @EnableWireMock(@ConfigureWireMock(name = "chatapp", baseUrlProperties = "chat.chatapp.base-url"))
 class ChatIT {
 
-    static final String LICENSE = "52948";
+    static final String LICENSE = "100500";
     static final String SECRET = "hook-secret";
     static final String JWT_SECRET = "dev-only-secret-change-me-0123456789abcdef";
     static final long CHANNEL = 1307;

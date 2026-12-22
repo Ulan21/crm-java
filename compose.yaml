@@ -141,7 +141,7 @@ services:
       INTERNAL_TOKEN: ${INTERNAL_TOKEN:-dev-internal-token}
       CRM_URL: http://crm-service:8080
       # 1С (OData): без учётки обмен не запускается; расписание по умолчанию выключено
-      ONEC_ODATA_URL: ${ONEC_ODATA_URL:-https://dhc.kz/tech2/odata/standard.odata}
+      ONEC_ODATA_URL: ${ONEC_ODATA_URL:-}
       ONEC_ODATA_USER: ${ONEC_ODATA_USER:-}
       ONEC_ODATA_PASSWORD: ${ONEC_ODATA_PASSWORD:-}
       ONEC_CATALOG_CRON: ${ONEC_CATALOG_CRON:--}

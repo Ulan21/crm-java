@@ -16,7 +16,7 @@ public record IntegrationProperties(String jwtSecret, String webhookSecret, Crm 
             @DefaultValue("-") String stockCron) {
 
         public boolean configured() {
-            return user != null && !user.isBlank();
+            return url != null && !url.isBlank() && user != null && !user.isBlank();
         }
     }
 
