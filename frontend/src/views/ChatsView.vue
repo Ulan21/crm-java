@@ -18,7 +18,7 @@ const toast = useToast()
 const route = useRoute()
 const router = useRouter()
 
-const view = ref<'mine' | 'all'>(auth.isHead ? 'all' : 'mine')
+const view = ref<'mine' | 'all' | 'history'>(auth.isHead ? 'all' : 'mine')
 const q = ref('')
 const chats = ref<Chat[]>([])
 const channels = ref<ChatChannel[]>([])
@@ -38,7 +38,7 @@ const canWrite = computed(() => !!open.value && !open.value.group
 
 async function loadList() {
   try {
-    const page = await http.get<Page<Chat>>('/api/chats' + query({ mine: view.value === 'mine' || undefined, q: q.value, size: 100 }))
+    const page = await http.get<Page<Chat>>('/api/chats' + query({ mine: view.value === 'mine' || undefined, closed: view.value === 'history' || undefined, q: q.value, size: 100 }))
     chats.value = page.items
   } catch (e) { toast.error(e) }
 }
@@ -166,6 +166,7 @@ onUnmounted(() => clearInterval(timer))
       <div class="row tabs">
         <button :class="{ on: view === 'mine' }" @click="view = 'mine'; loadList()">Мои</button>
         <button :class="{ on: view === 'all' }" @click="view = 'all'; loadList()">Все</button>
+        <button :class="{ on: view === 'history' }" title="Вместе с закрытыми" @click="view = 'history'; loadList()">История</button>
       </div>
       <input v-model="q" placeholder="Имя или телефон" @input="searchLater" />
       <div class="list">
@@ -180,9 +181,9 @@ onUnmounted(() => clearInterval(timer))
             <span v-if="c.waiting" class="badge waiting" title="Клиенту не ответили 10 минут">ждёт</span>
             <span v-if="c.unread" class="badge unread">{{ c.unread }}</span>
           </div>
-          <div class="muted small">{{ c.managerName ?? 'Не назначен' }}</div>
+          <div class="muted small">{{ c.managerName ?? 'Не назначен' }}<template v-if="c.closed"> · закрыт</template></div>
         </div>
-        <div v-if="!chats.length" class="empty">{{ view === 'mine' ? 'Ваших открытых чатов нет' : 'Открытых чатов нет' }}</div>
+        <div v-if="!chats.length" class="empty">{{ view === 'mine' ? 'Ваших открытых чатов нет' : view === 'history' ? 'Чатов нет' : 'Открытых чатов нет' }}</div>
       </div>
     </aside>
 
