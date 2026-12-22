@@ -17,6 +17,12 @@
 Заказы и заявки повторяют реальную картину за 90 дней (число, статусы, средний чек, способы доставки, часы),
 но клиенты и сотрудники вымышленные: персональные данные из рабочей системы в демо не попадают.
 
+| Чаты WhatsApp: очередь, история, ответ ИИ-консультанта | Каталог из 1С: цены, остатки, журнал обмена |
+|---|---|
+| ![Чаты](docs/screenshots/chats.jpg) | ![Каталог из 1С](docs/screenshots/catalog-1c.jpg) |
+| **Заказы с сайта** | **Сводка продаж** |
+| ![Заказы](docs/screenshots/orders.jpg) | ![Сводка](docs/screenshots/dashboard.jpg) |
+
 
 ![Java](https://img.shields.io/badge/Java-25-orange) ![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.2-green)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-18-blue) ![Kafka](https://img.shields.io/badge/Kafka-4.4-black)
