@@ -149,6 +149,9 @@ function searchLater() { clearTimeout(searchTimer); searchTimer = window.setTime
 onMounted(async () => {
   try { channels.value = await http.get<ChatChannel[]>('/api/chats/channels') } catch (e) { toast.error(e) }
   await loadList()
+  // своих чатов нет (новый сотрудник, демо-вход) — показываем все, а если открытых нет — историю
+  if (!chats.value.length && view.value === 'mine') { view.value = 'all'; await loadList() }
+  if (!chats.value.length && view.value === 'all') { view.value = 'history'; await loadList() }
   if (openId.value) await loadMessages(true)
   timer = window.setInterval(() => { loadList(); loadMessages() }, 4000)
 })
